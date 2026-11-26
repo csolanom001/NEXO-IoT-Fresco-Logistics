@@ -106,6 +106,7 @@ def init_db() -> None:
             lcd_linea1 TEXT NOT NULL DEFAULT 'Lugar: LIBRE',
             lcd_linea2 TEXT NOT NULL DEFAULT 'Acerque tarjeta',
             led_verde INTEGER NOT NULL DEFAULT 0,
+            led_amarillo INTEGER NOT NULL DEFAULT 0,
             led_rojo INTEGER NOT NULL DEFAULT 0,
             buzzer_activo INTEGER NOT NULL DEFAULT 0,
             lector_rfid_operativo INTEGER NOT NULL DEFAULT 0,
@@ -115,6 +116,12 @@ def init_db() -> None:
             comando_pendiente TEXT DEFAULT NULL
         );
     """)
+
+    # Migración automática para bases de datos existentes: agregar columna led_amarillo (GPIO 14) si no existe
+    cursor.execute("PRAGMA table_info(estado_hardware);")
+    cols_hw = [r["name"] for r in cursor.fetchall()]
+    if "led_amarillo" not in cols_hw:
+        cursor.execute("ALTER TABLE estado_hardware ADD COLUMN led_amarillo INTEGER NOT NULL DEFAULT 0;")
 
     # 6. Tabla de Bitácora / Historial de Accesos
     cursor.execute("""
@@ -140,26 +147,26 @@ def init_db() -> None:
         ahora = datetime.now()
         fmt = "%Y-%m-%d %H:%M:%S"
 
-        # Insertar usuarios principales (incluyendo los 3 UIDs del firmware pluma.ino)
+        # Insertar operadores logísticos principales (incluyendo los UIDs del firmware ESP32)
         usuarios_seed = [
-            ("Mtro. Carlos Solano M.", "Docente Tiempo Completo", "Facultad de Ingeniería", "csolano@uaemex.mx", "722-510-4412", 1, (ahora - timedelta(days=30)).strftime(fmt)),
-            ("Dra. Diana Ivon Benítez González", "Investigadora / Docente", "Tecnologías Computacionales", "dbenitez@uaemex.mx", "722-398-1120", 1, (ahora - timedelta(days=28)).strftime(fmt)),
-            ("Dr. Juan Pérez Ramírez", "Docente Tiempo Completo", "Sistemas y Computación", "jperez@uaemex.mx", "722-104-8891", 1, (ahora - timedelta(days=20)).strftime(fmt)),
-            ("Mtra. María García López", "Coordinadora Académica", "Administración Escolar", "mgarcia@uaemex.mx", "722-841-9902", 1, (ahora - timedelta(days=15)).strftime(fmt)),
-            ("Ing. Roberto Hernández Cruz", "Personal Administrativo", "Servicios Universitarios", "rhernandez@uaemex.mx", "722-672-3319", 1, (ahora - timedelta(days=7)).strftime(fmt)),
+            ("Op. Carlos Solano M.", "Operador Flota Refrigerada", "Logística FRESCO · Ruta Centro", "csolano@fresco.mx", "722-510-4412", 1, (ahora - timedelta(days=30)).strftime(fmt)),
+            ("Op. Diana Ivon Benítez G.", "Operadora Última Milla", "Logística FRESCO · Ruta Norte", "dbenitez@fresco.mx", "722-398-1120", 1, (ahora - timedelta(days=28)).strftime(fmt)),
+            ("Op. Juan Pérez Ramírez", "Operador Transporte Pesado", "Logística FRESCO · Abasto", "jperez@fresco.mx", "722-104-8891", 1, (ahora - timedelta(days=20)).strftime(fmt)),
+            ("Coord. María García López", "Supervisora de Andén y Despacho", "Centro de Distribución FRESCO", "mgarcia@fresco.mx", "722-841-9902", 1, (ahora - timedelta(days=15)).strftime(fmt)),
+            ("Op. Roberto Hernández Cruz", "Operador Reparto Restaurantes", "Logística FRESCO · HORECA", "rhernandez@fresco.mx", "722-672-3319", 1, (ahora - timedelta(days=7)).strftime(fmt)),
         ]
         cursor.executemany("""
             INSERT INTO usuarios (nombre, rol, departamento, correo, telefono, activo, fecha_registro)
             VALUES (?, ?, ?, ?, ?, ?, ?);
         """, usuarios_seed)
 
-        # Insertar vehículos asociados
+        # Insertar unidades de reparto y camiones refrigerados asociados
         vehiculos_seed = [
-            (1, "UAM-204-C", "Volkswagen", "Jetta", "Blanco"),
-            (2, "MTR-910-B", "Mazda", "Mazda 3", "Rojo"),
-            (3, "LFK-482-A", "Nissan", "Sentra", "Gris Oxford"),
-            (4, "EDO-771-X", "Toyota", "Corolla", "Plata"),
-            (5, "TLC-309-Z", "Honda", "Civic", "Azul Marino"),
+            (1, "FRS-204-C", "ThermoKing", "Camión Refrigerado 3.5T", "Blanco / Naranja"),
+            (2, "FRS-910-B", "Mercedes-Benz", "Sprinter Cargo Frío", "Blanco / Verde"),
+            (3, "FRS-482-A", "Isuzu", "ELF 400 Caja Refrigerada", "Blanco"),
+            (4, "FRS-771-X", "Ford", "Transit Van Reparto", "Plata"),
+            (5, "FRS-309-Z", "Hino", "Serie 300 Isotérmico", "Blanco"),
         ]
         cursor.executemany("""
             INSERT INTO vehiculos (usuario_id, placas, marca, modelo, color)
@@ -168,12 +175,12 @@ def init_db() -> None:
 
         # Insertar credenciales RFID (los UIDs físicos del prototipo ESP32)
         credenciales_seed = [
-            ("6C D3 F5 37", 1, 1, "Llavero Azul RFID (Nuevo RC522)", "ACTIVA", (ahora - timedelta(days=1)).strftime(fmt)),
-            ("E1 91 E9 BE", 2, 2, "Tarjeta Blanca MIFARE 13.56MHz", "ACTIVA", (ahora - timedelta(days=2)).strftime(fmt)),
-            ("83 CF 7A 28", 1, 1, "Tarjeta MIFARE Principal (ESP32 #1)", "ACTIVA", (ahora - timedelta(days=30)).strftime(fmt)),
-            ("A3 6C 9F 14", 2, 2, "Llavero Azul RFID (ESP32 #2)", "ACTIVA", (ahora - timedelta(days=28)).strftime(fmt)),
-            ("09 B8 95 80", 3, 3, "Tarjeta MIFARE Docente (ESP32 #3)", "ACTIVA", (ahora - timedelta(days=20)).strftime(fmt)),
-            ("A1 B2 C3 D4", 4, 4, "Tag NFC Coordinación", "ACTIVA", (ahora - timedelta(days=15)).strftime(fmt)),
+            ("6C D3 F5 37", 1, 1, "Llavero Azul RFID (Camión ThermoKing #01)", "ACTIVA", (ahora - timedelta(days=1)).strftime(fmt)),
+            ("E1 91 E9 BE", 2, 2, "Tarjeta Blanca MIFARE (Van Sprinter #02)", "ACTIVA", (ahora - timedelta(days=2)).strftime(fmt)),
+            ("83 CF 7A 28", 1, 1, "Gafete Operador Titular (ESP32 #1)", "ACTIVA", (ahora - timedelta(days=30)).strftime(fmt)),
+            ("A3 6C 9F 14", 2, 2, "Llavero Azul Operador #2", "ACTIVA", (ahora - timedelta(days=28)).strftime(fmt)),
+            ("09 B8 95 80", 3, 3, "Tarjeta MIFARE Camión Isuzu #3", "ACTIVA", (ahora - timedelta(days=20)).strftime(fmt)),
+            ("A1 B2 C3 D4", 4, 4, "Tag NFC Supervisión Andén", "ACTIVA", (ahora - timedelta(days=15)).strftime(fmt)),
             ("E5 F6 G7 H8", 5, 5, "Credencial Temporal bloqueada", "BLOQUEADA", (ahora - timedelta(days=7)).strftime(fmt)),
         ]
         cursor.executemany("""
@@ -181,12 +188,12 @@ def init_db() -> None:
             VALUES (?, ?, ?, ?, ?, ?);
         """, credenciales_seed)
 
-        # Insertar cajones de estacionamiento (Cajones A-01 y A-02 son los 2 sensores HC-SR04 físicos del ESP32)
+        # Insertar andenes de carga del Centro de Distribución FRESCO
         cajones_seed = [
-            ("A-01", "Prototipo Físico #1 (HC-SR04 GPIO 32/35)", "LIBRE", 42.0, 10.0, 1, None, ahora.strftime(fmt)),
-            ("A-02", "Prototipo Físico #2 (HC-SR04 GPIO 33/34)", "LIBRE", 45.0, 10.0, 1, None, ahora.strftime(fmt)),
-            ("A-03", "Zona Docentes Norte", "LIBRE", 120.0, 10.0, 0, None, (ahora - timedelta(minutes=30)).strftime(fmt)),
-            ("A-04", "Zona Docentes Sur", "LIBRE", 95.0, 10.0, 0, None, (ahora - timedelta(minutes=15)).strftime(fmt)),
+            ("A-01", "Andén Refrigerado 01 (Sensor ESP32 HC-SR04)", "LIBRE", 42.0, 10.0, 1, None, ahora.strftime(fmt)),
+            ("A-02", "Andén de Carga Fresca 02", "LIBRE", 45.0, 10.0, 0, None, ahora.strftime(fmt)),
+            ("A-03", "Andén Reparto Última Milla 03", "LIBRE", 120.0, 10.0, 0, None, (ahora - timedelta(minutes=30)).strftime(fmt)),
+            ("A-04", "Andén Flota Pesada 04", "LIBRE", 95.0, 10.0, 0, None, (ahora - timedelta(minutes=15)).strftime(fmt)),
         ]
         cursor.executemany("""
             INSERT INTO cajones (codigo, zona, estado, distancia_cm, umbral_cm, es_sensor_fisico, vehiculo_actual_placas, ultima_actualizacion)
@@ -269,17 +276,37 @@ def init_db() -> None:
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """, bitacora_seed)
 
-    # Asegurar que A-01 esté configurado como el sensor HC-SR04 físico de cajón (GPIO 32/35)
+    # Asegurar que los andenes tengan los nombres logísticos de FRESCO Logistics
     cursor.execute("""
         UPDATE cajones
-        SET zona = 'Prototipo Físico ESP32 (HC-SR04 GPIO 32/35)', es_sensor_fisico = 1
+        SET zona = 'Andén Refrigerado 01 (Sensor ESP32 HC-SR04)', es_sensor_fisico = 1
         WHERE codigo = 'A-01';
     """)
     cursor.execute("""
         UPDATE cajones
-        SET zona = 'Zona Docentes Norte', es_sensor_fisico = 0
+        SET zona = 'Andén de Carga Fresca 02', es_sensor_fisico = 0
         WHERE codigo = 'A-02';
     """)
+    cursor.execute("""
+        UPDATE cajones
+        SET zona = 'Andén Reparto Última Milla 03', es_sensor_fisico = 0
+        WHERE codigo = 'A-03';
+    """)
+    cursor.execute("""
+        UPDATE cajones
+        SET zona = 'Andén Flota Pesada 04', es_sensor_fisico = 0
+        WHERE codigo = 'A-04';
+    """)
+
+    # Migrar vehículos de demostración existentes al formato de Flota de Reparto FRESCO
+    cursor.execute("UPDATE vehiculos SET marca='ThermoKing', modelo='Camión Refrigerado 3.5T', color='Blanco / Naranja', placas='FRS-204-C' WHERE id=1 AND marca='Volkswagen';")
+    cursor.execute("UPDATE vehiculos SET marca='Mercedes-Benz', modelo='Sprinter Cargo Frío', color='Blanco / Verde', placas='FRS-910-B' WHERE id=2 AND marca='Mazda';")
+    cursor.execute("UPDATE vehiculos SET marca='Isuzu', modelo='ELF 400 Caja Refrigerada', color='Blanco', placas='FRS-482-A' WHERE id=3 AND marca='Nissan';")
+    cursor.execute("UPDATE vehiculos SET marca='Ford', modelo='Transit Van Reparto', color='Plata', placas='FRS-771-X' WHERE id=4 AND marca='Toyota';")
+    cursor.execute("UPDATE vehiculos SET marca='Hino', modelo='Serie 300 Isotérmico', color='Blanco', placas='FRS-309-Z' WHERE id=5 AND marca='Honda';")
+
+    cursor.execute("UPDATE usuarios SET rol='Operador Flota Refrigerada', departamento='Logística FRESCO · Ruta Centro' WHERE departamento LIKE '%Ingeniería%';")
+    cursor.execute("UPDATE usuarios SET rol='Operadora Última Milla', departamento='Logística FRESCO · Ruta Norte' WHERE departamento LIKE '%Tecnologías%';")
 
     conn.commit()
     conn.close()

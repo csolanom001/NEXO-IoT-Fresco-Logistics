@@ -23,16 +23,17 @@
 #define DISTANCIA_UMBRAL_CM  10
 
 // =====================================================
-// PINES INDICADORES Y SERVO
+// PINES MÓDULO SEMÁFORO LED, BUZZER Y SERVO
 // =====================================================
-#define LED_ROJO    12  // GPIO 12 -> LED rojo
-#define LED_VERDE   13  // GPIO 13 -> LED verde
-#define BUZZER_PIN  2   // GPIO 2  -> Buzzer
-#define SERVO_PIN   4   // GPIO 4  -> Señal del Servo
+#define LED_ROJO      12  // GPIO 12 -> Pin 'R' del semáforo (Rojo)
+#define LED_VERDE     13  // GPIO 13 -> Pin 'G' del semáforo (Verde)
+#define LED_AMARILLO  14  // GPIO 14 -> Pin 'Y' del semáforo (Amarillo: Precaución / Lugar ocupado)
+#define BUZZER_PIN    2   // GPIO 2  -> Buzzer
+#define SERVO_PIN     15  // GPIO 15 (D15) -> Señal del Servo
 
-// I2C (Display LCD):
-// SDA -> GPIO 21
-// SCL -> GPIO 22
+// I2C (Display LCD 16x2): Movido al lado derecho amplio del ESP32 -> D26 (GPIO 26) y D25 (GPIO 25)
+#define LCD_SDA_PIN   26  // GPIO 26 (D26) -> SDA
+#define LCD_SCL_PIN   25  // GPIO 25 (D25) -> SCL
 
 #define BUZZER_FRECUENCIA   1000
 #define BUZZER_RESOLUCION   8
@@ -83,8 +84,17 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // 1. Inicializar LCD I2C
-  Wire.begin(21, 22);
+  // 1. Inicializar LCD I2C en los nuevos pines D26 (GPIO 26) y D25 (GPIO 25)
+  // Autodetecta automáticamente tanto (SDA=26, SCL=25) como (SDA=25, SCL=26)
+  Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
+  Wire.beginTransmission(0x27);
+  if (Wire.endTransmission() != 0) {
+    Serial.println(F("[LCD] Probando pines invertidos SDA=25, SCL=26..."));
+    Wire.end();
+    Wire.begin(LCD_SCL_PIN, LCD_SDA_PIN);
+  } else {
+    Serial.println(F("[LCD] Pantalla 0x27 detectada correctamente en SDA=26, SCL=25."));
+  }
   lcd.init();
   lcd.backlight();
   lcd.clear();
@@ -93,15 +103,22 @@ void setup() {
 
   // 2. Pines de salida y entrada
   pinMode(LED_ROJO, OUTPUT);
+  pinMode(LED_AMARILLO, OUTPUT);
   pinMode(LED_VERDE, OUTPUT);
   pinMode(SERVO_PIN, OUTPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
 
   digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_VERDE, LOW);
   digitalWrite(SERVO_PIN, LOW);
   digitalWrite(TRIG_PIN, LOW);
+
+  // Autoprueba visual del Módulo Semáforo LED al encender (R -> Y -> G)
+  digitalWrite(LED_ROJO, HIGH);     delay(150); digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, HIGH); delay(150); digitalWrite(LED_AMARILLO, LOW);
+  digitalWrite(LED_VERDE, HIGH);    delay(150); digitalWrite(LED_VERDE, LOW);
 
   // 3. Buzzer (LEDC ESP32 Core 3.x)
   ledcAttach(BUZZER_PIN, BUZZER_FRECUENCIA, BUZZER_RESOLUCION);
@@ -188,8 +205,10 @@ void loop() {
         lcd.print("Lugar Ocupado");
         lcd.setCursor(0, 1);
         lcd.print("Espere por favor");
+        digitalWrite(LED_AMARILLO, HIGH);
         sonarBuzzer(500, 600);
         delay(2000);
+        digitalWrite(LED_AMARILLO, LOW);
         actualizarPantallaInicio();
       } else {
         accesoConcedido();
@@ -317,6 +336,7 @@ void accesoConcedido() {
   lcd.print("Adelante");
 
   digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_VERDE, HIGH);
 
   sonarBuzzer(1400, 120);
@@ -328,16 +348,19 @@ void accesoConcedido() {
   posicionarServo(ANGULO_ABIERTO, 800);
   delay(3000);
 
-  // Cerrar pluma a 0 grados
-  Serial.println(F("Cerrando pluma..."));
-  posicionarServo(ANGULO_CERRADO, 800);
+  // Fase de precaución / cierre: apaga Verde, enciende Amarillo ("Hasta luego.")
+  Serial.println(F("Cerrando pluma (LED Amarillo activo)..."));
   digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_AMARILLO, HIGH);
 
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("Hasta luego.");
-  delay(2000);
 
+  posicionarServo(ANGULO_CERRADO, 800);
+  delay(1500);
+
+  digitalWrite(LED_AMARILLO, LOW);
   actualizarPantallaInicio();
   Serial.println(F("Sistema listo para otra tarjeta."));
 }

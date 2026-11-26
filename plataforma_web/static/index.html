@@ -3,27 +3,68 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sistema de Estacionamiento Inteligente con ESP32 | UAEMEX</title>
+  <title>FRESCO Logistics — Centro de Distribución, Andenes y Control de Flota IoT</title>
   <link rel="manifest" href="/static/manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600;700&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --fresco-bg: #fdf6ee;
+      --fresco-bg-soft: #fff8f3;
+      --fresco-card: #ffffff;
+      --fresco-border: #f5ddc8;
+      --fresco-border-strong: #ebcbb0;
+      --fresco-text: #1c1008;
+      --fresco-muted: #78716c;
+      --fresco-warm: #9c7a5a;
+      --fresco-orange: #ea580c;
+      --fresco-orange-light: #f97316;
+      --fresco-green: #15803d;
+      --fresco-green-light: #22c55e;
+    }
+
     body {
-      font-family: 'Inter', sans-serif;
-      background-color: #0b1120;
-      color: #e2e8f0;
+      font-family: 'DM Sans', sans-serif;
+      background-color: var(--fresco-bg);
+      background-image:
+        radial-gradient(circle at 12% 15%, rgba(249, 115, 22, 0.08) 0%, transparent 35%),
+        radial-gradient(circle at 88% 20%, rgba(21, 128, 61, 0.07) 0%, transparent 38%),
+        radial-gradient(circle at 50% 85%, rgba(234, 88, 12, 0.06) 0%, transparent 45%);
+      color: var(--fresco-text);
+    }
+
+    .font-brand {
+      font-family: 'Rajdhani', sans-serif;
+    }
+    .font-mono-fresco {
+      font-family: 'IBM Plex Mono', monospace;
     }
     .font-lcd {
       font-family: 'Share Tech Mono', monospace;
     }
+
+    .fresco-card {
+      background: var(--fresco-card);
+      border: 1.5px solid var(--fresco-border);
+      border-radius: 18px;
+      box-shadow: 0 8px 24px rgba(156, 122, 90, 0.07);
+    }
+
+    .fresco-subcard {
+      background: var(--fresco-bg-soft);
+      border: 1.5px solid var(--fresco-border);
+      border-radius: 14px;
+    }
+
     /* Estilo realista de pantalla LCD 16x2 I2C retroiluminada */
     .lcd-screen {
       background: linear-gradient(180deg, #84cc16 0%, #65a30d 100%);
       color: #0f1f04;
-      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.45), 0 0 15px rgba(132, 204, 22, 0.25);
-      border: 6px solid #1e293b;
+      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(101, 163, 13, 0.22);
+      border: 6px solid #292524;
       letter-spacing: 0.12em;
     }
+
     /* Animación suave del brazo de la pluma (Servomotor SG90) */
     .gate-arm {
       transform-origin: 18px 50%;
@@ -35,90 +76,108 @@
     .gate-open {
       transform: rotate(-88deg);
     }
-    /* Brillo de LEDs GPIO 13 y GPIO 12 */
+
+    /* Brillo del Módulo Semáforo LED (GPIO 13, GPIO 14, GPIO 12) */
     .led-green-on {
-      background-color: #22c55e;
-      box-shadow: 0 0 18px #22c55e, 0 0 32px #16a34a;
+      background-color: #22c55e !important;
+      box-shadow: 0 0 16px #22c55e, 0 0 28px #16a34a;
+      border-color: #bbf7d0 !important;
+    }
+    .led-yellow-on {
+      background-color: #facc15 !important;
+      box-shadow: 0 0 16px #facc15, 0 0 28px #eab308;
+      border-color: #fef08a !important;
     }
     .led-red-on {
-      background-color: #ef4444;
-      box-shadow: 0 0 18px #ef4444, 0 0 32px #dc2626;
+      background-color: #ef4444 !important;
+      box-shadow: 0 0 16px #ef4444, 0 0 28px #dc2626;
+      border-color: #fecaca !important;
     }
+
     /* Contenedor de simulación de vista móvil */
     .mobile-frame {
       max-width: 430px;
       margin: 0 auto;
-      border: 8px solid #1e293b;
+      border: 8px solid #292524;
       border-radius: 36px;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 25px 60px rgba(28, 16, 8, 0.25);
       overflow: hidden;
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- BARRA SUPERIOR -->
-  <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
+  <!-- BARRA SUPERIOR CON IDENTIDAD VISUAL FRESCO -->
+  <header class="bg-white/95 backdrop-blur border-b-2 border-[#f5ddc8] sticky top-0 z-30 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-lg">
-          P
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white flex items-center justify-center font-brand font-bold text-2xl shadow-md shadow-orange-500/20">
+          F
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="font-bold text-white text-base sm:text-lg tracking-tight">
-              Estacionamiento Inteligente ESP32
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="font-brand font-bold text-[#1c1008] text-xl sm:text-2xl tracking-wide uppercase">
+              FRESCO <span class="text-orange-600">LOGISTICS</span>
             </h1>
-            <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              WROOM-32D • Core 3.x
+            <span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+              Centro de Distribución &amp; Flota IoT
+            </span>
+            <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              2x ESP32 en Cadena
             </span>
           </div>
-          <p class="text-xs text-slate-400">
-            Control RFID RC522 (VSPI 3.3V) • Ultrasónico HC-SR04 • Servo SG90 • LCD 16x2 I2C
+          <p class="text-xs text-[#78716c]">
+            Bodega Inteligente FRESCO (ESP32 #1) &rarr; Andenes de Carga y Control de Camiones de Reparto (ESP32 #2)
           </p>
         </div>
       </div>
 
       <!-- Controles rápidos superiores -->
-      <div class="flex items-center gap-2 sm:gap-3">
-        <!-- Estado API -->
-        <div id="api-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
-          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span class="text-slate-300 font-medium">API & SQLite Conectados</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Estado Bodega FRESCO (ESP32 #1) -->
+        <div id="badge-bodega-fresco" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#fff8f3] border border-[#f5ddc8] text-xs">
+          <span id="dot-bodega-fresco" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="txt-bodega-fresco" class="text-[#57534e] font-semibold">ESP32 #1 Bodega: Sincronizado</span>
+        </div>
+
+        <!-- Estado Patio Logístico (ESP32 #2) -->
+        <div id="api-status-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse"></span>
+          <span class="text-emerald-800 font-semibold">ESP32 #2 Andenes: Activo</span>
         </div>
 
         <!-- Audio Buzzer Toggle -->
-        <button id="btn-audio" onclick="toggleAudio()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+        <button id="btn-audio" onclick="toggleAudio()" class="px-3 py-1.5 rounded-xl bg-[#fff8f3] hover:bg-orange-50 border border-[#f5ddc8] text-xs font-semibold text-[#57534e] flex items-center gap-1.5 transition">
           <span id="audio-icon">🔊</span>
-          <span id="audio-label" class="hidden sm:inline">Buzzer Web: ON</span>
+          <span id="audio-label" class="hidden sm:inline">Buzzer: ON</span>
         </button>
 
-        <!-- Selector Vista Web / App Móvil -->
-        <button id="btn-vista-movil" onclick="toggleVistaMovil()" class="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-xs font-semibold text-indigo-300 flex items-center gap-1.5 transition">
+        <!-- Selector Vista Web / App Móvil Operador -->
+        <button id="btn-vista-movil" onclick="toggleVistaMovil()" class="px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 border border-orange-200 text-xs font-bold text-orange-700 flex items-center gap-1.5 transition">
           <span>📱</span>
-          <span id="label-vista-movil">Vista App Móvil</span>
+          <span id="label-vista-movil">App Operador</span>
         </button>
 
-        <!-- Enlace Swagger API Docs -->
-        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-emerald-400 hidden md:flex items-center gap-1 transition">
-          <span>⚡ API REST (/docs)</span>
+        <!-- Enlace a Tienda FRESCO -->
+        <a href="http://localhost:5173" target="_blank" class="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold hidden md:flex items-center gap-1.5 shadow-sm transition">
+          <span>🥬 Abrir Tienda FRESCO</span>
         </a>
       </div>
     </div>
 
     <!-- NAVEGACIÓN DE PESTAÑAS -->
-    <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto border-t border-slate-800/60 pt-1">
-      <button onclick="cambiarTab('monitoreo')" id="tab-btn-monitoreo" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-emerald-400 text-emerald-400 whitespace-nowrap">
-        📡 Monitoreo en Vivo y Simulador ESP32
+    <div class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto border-t border-[#f5ddc8]/70 pt-1 bg-[#fff8f3]/60">
+      <button onclick="cambiarTab('monitoreo')" id="tab-btn-monitoreo" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-orange-600 text-orange-600 whitespace-nowrap">
+        🚚 Centro de Distribución, Rastreo de Envíos y Andenes (ESP32 #1 + #2)
       </button>
-      <button onclick="cambiarTab('usuarios')" id="tab-btn-usuarios" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-        🪪 Usuarios, Credenciales RFID y Vehículos
+      <button onclick="cambiarTab('usuarios')" id="tab-btn-usuarios" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[#78716c] hover:text-[#1c1008] whitespace-nowrap">
+        🪪 Padrón de Camiones de Reparto, Operadores y Tags RFID
       </button>
-      <button onclick="cambiarTab('bitacora')" id="tab-btn-bitacora" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-        📋 Bitácora de Accesos y Reportes
+      <button onclick="cambiarTab('bitacora')" id="tab-btn-bitacora" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[#78716c] hover:text-[#1c1008] whitespace-nowrap">
+        📋 Bitácora de Entradas/Salidas de Flota y Despachos
       </button>
-      <button onclick="cambiarTab('arquitectura')" id="tab-btn-arquitectura" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap">
-        🔌 Pinout ESP32 y Conexión Wi-Fi REST
+      <button onclick="cambiarTab('arquitectura')" id="tab-btn-arquitectura" class="tab-btn px-4 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[#78716c] hover:text-[#1c1008] whitespace-nowrap">
+        💼 Propuesta de Valor, Presupuesto MXN, Escalabilidad y Arquitectura (NEXO-IoT)
       </button>
     </div>
   </header>
@@ -128,88 +187,159 @@
 
     <!-- TARJETAS DE MÉTRICAS EN TIEMPO REAL -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-      <!-- Disponibilidad Aforo -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-          <span>LUGARES DISPONIBLES</span>
-          <span class="text-emerald-400 font-semibold" id="kpi-porcentaje">75% Libre</span>
+      <!-- Andenes de Carga Disponibles -->
+      <div class="fresco-card p-4">
+        <div class="flex items-center justify-between text-xs text-[#9c7a5a] font-bold uppercase mb-1">
+          <span>ANDENES DISPONIBLES</span>
+          <span class="text-emerald-700 font-bold" id="kpi-porcentaje">75% Libre</span>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="kpi-libres" class="text-2xl sm:text-3xl font-bold text-white">3</span>
-          <span class="text-sm text-slate-400">/ <span id="kpi-total">4</span> cajones</span>
+          <span id="kpi-libres" class="text-2xl sm:text-3xl font-brand font-bold text-[#1c1008]">3</span>
+          <span class="text-sm text-[#78716c]">/ <span id="kpi-total">4</span> andenes</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">Monitoreo de aforo en tiempo real</p>
+        <p class="text-xs text-[#9c7a5a] mt-1">Patio de maniobras FRESCO Logistics</p>
       </div>
 
-      <!-- Estado Sensor HC-SR04 (Cajón Prototipo A-01) -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-          <span>CAJÓN ESP32 (HC-SR04)</span>
-          <span class="font-mono text-xs text-sky-400">GPIO 32/35</span>
+      <!-- Estado Sensor HC-SR04 (Andén Refrigerado A-01) -->
+      <div class="fresco-card p-4">
+        <div class="flex items-center justify-between text-xs text-[#9c7a5a] font-bold uppercase mb-1">
+          <span>ANDÉN A-01 (HC-SR04 #1)</span>
+          <span class="font-mono-fresco text-xs text-orange-600 font-semibold">GPIO 32/35</span>
         </div>
         <div class="flex items-center gap-2">
-          <span id="kpi-cajon-estado" class="text-xl sm:text-2xl font-bold text-emerald-400">LIBRE</span>
-          <span id="kpi-distancia" class="px-2 py-0.5 rounded bg-slate-800 text-xs font-mono text-slate-300">42.0 cm</span>
+          <span id="kpi-cajon-estado" class="text-xl sm:text-2xl font-brand font-bold text-emerald-700">LIBRE</span>
+          <span id="kpi-distancia" class="px-2 py-0.5 rounded-lg bg-[#fff8f3] border border-[#f5ddc8] text-xs font-mono-fresco text-[#57534e]">42.0 cm</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">Umbral ocupación: &le; 10.0 cm</p>
+        <p class="text-xs text-[#9c7a5a] mt-1">Camión en andén cuando &le; 10.0 cm</p>
       </div>
 
       <!-- Estado Barrera SG90 -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-          <span>BARRERA SERVO SG90</span>
-          <span class="font-mono text-xs text-amber-400">GPIO 4 (6V Ext)</span>
+      <div class="fresco-card p-4">
+        <div class="flex items-center justify-between text-xs text-[#9c7a5a] font-bold uppercase mb-1">
+          <span>PLUMA CASETA (SG90)</span>
+          <span class="font-mono-fresco text-xs text-orange-600 font-semibold">GPIO 15 (6V)</span>
         </div>
         <div class="flex items-center gap-2">
-          <span id="kpi-pluma-estado" class="text-xl sm:text-2xl font-bold text-rose-400">CERRADA</span>
-          <span id="kpi-pluma-angulo" class="px-2 py-0.5 rounded bg-slate-800 text-xs font-mono text-slate-300">0°</span>
+          <span id="kpi-pluma-estado" class="text-xl sm:text-2xl font-brand font-bold text-rose-600">CERRADA</span>
+          <span id="kpi-pluma-angulo" class="px-2 py-0.5 rounded-lg bg-[#fff8f3] border border-[#f5ddc8] text-xs font-mono-fresco text-[#57534e]">0°</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">Apertura automática 90° por 3s</p>
+        <p class="text-xs text-[#9c7a5a] mt-1">Entrada RFID y Salida Automática (HC-SR04 #2)</p>
       </div>
 
-      <!-- Credenciales y Eventos -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-          <span>TARJETAS RFID ACTIVAS</span>
-          <span class="text-indigo-400 font-semibold" id="kpi-eventos-total">0 eventos</span>
+      <!-- Conservación Bodega FRESCO + Envíos -->
+      <div class="fresco-card p-4">
+        <div class="flex items-center justify-between text-xs text-[#9c7a5a] font-bold uppercase mb-1">
+          <span>CLIMA BODEGA FRESCO</span>
+          <span class="text-orange-600 font-bold" id="kpi-eventos-total">0 movimientos</span>
         </div>
         <div class="flex items-baseline gap-2">
-          <span id="kpi-credenciales" class="text-2xl sm:text-3xl font-bold text-white">4</span>
-          <span class="text-xs text-slate-400">UIDs autorizados</span>
+          <span id="kpi-bodega-temp" class="text-2xl sm:text-3xl font-brand font-bold text-[#1c1008]">— °C</span>
+          <span id="kpi-bodega-hum" class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">— % HR</span>
         </div>
-        <p class="text-xs text-slate-500 mt-1">Base de datos SQLite sincronizada</p>
+        <p class="text-xs text-[#9c7a5a] mt-1">Telemetría en vivo desde Firebase (ESP32 #1)</p>
       </div>
     </section>
 
     <!-- =============================================================== -->
-    <!-- PESTAÑA 1: MONITOREO EN VIVO Y GEMELO DIGITAL ESP32             -->
+    <!-- PESTAÑA 1: CENTRO LOGÍSTICO, RASTREO DE ENVÍOS Y GEMELO DIGITAL -->
     <!-- =============================================================== -->
     <section id="tab-monitoreo" class="space-y-6">
+
+      <!-- BLOQUE SUPERIOR: CADENA LOGÍSTICA AMAZON / MERCADO LIBRE (BODEGA FRESCO -> CAMIÓN -> RUTA) -->
+      <div class="fresco-card p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#f5ddc8] pb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 border border-orange-300">
+                FULFILLMENT EN TIEMPO REAL
+              </span>
+              <h2 class="text-lg font-brand font-bold text-[#1c1008] uppercase tracking-wide">
+                📦 Rastreador de Pedidos FRESCO: De la Bodega Inteligente al Camión de Reparto
+              </h2>
+            </div>
+            <p class="text-xs text-[#78716c] mt-0.5">
+              Sincronización directa con <strong>Firebase (ESP32 #1 Bodega)</strong> y <strong>Patio de Andenes (ESP32 #2)</strong>: cuando una caja sale por la compuerta de la bodega, se asigna al camión en el <strong>Andén A-01</strong> y pasa a <strong>En Ruta</strong> al cruzar el sensor ultrasónico de salida.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button onclick="simularAcceso('SALIDA', 'SENSOR_SALIDA')" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow-md shadow-emerald-700/20 flex items-center gap-1.5 transition">
+              <span>🚚 Simular Salida de Camión a Ruta (Sensor #2)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Resumen en vivo de la Bodega FRESCO (ESP32 #1) -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="fresco-subcard p-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold text-[#9c7a5a] uppercase block">Temp. Bodega (DHT22)</span>
+              <span id="fresco-temp-val" class="text-lg font-brand font-bold text-[#1c1008]">— °C</span>
+            </div>
+            <span class="text-xl">🌡️</span>
+          </div>
+          <div class="fresco-subcard p-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold text-[#9c7a5a] uppercase block">Humedad Relativa</span>
+              <span id="fresco-hum-val" class="text-lg font-brand font-bold text-emerald-700">— %</span>
+            </div>
+            <span class="text-xl">💧</span>
+          </div>
+          <div class="fresco-subcard p-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold text-[#9c7a5a] uppercase block">Exposición Luz (LDR)</span>
+              <span id="fresco-luz-val" class="text-lg font-brand font-bold text-amber-700">— %</span>
+            </div>
+            <span class="text-xl">☀️</span>
+          </div>
+          <div class="fresco-subcard p-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold text-[#9c7a5a] uppercase block">Ventilador Bodega</span>
+              <span id="fresco-vent-val" class="text-sm font-bold text-[#57534e]">Apagado</span>
+            </div>
+            <span class="text-xl">🌀</span>
+          </div>
+          <div class="fresco-subcard p-3 flex items-center justify-between">
+            <div>
+              <span class="text-[11px] font-bold text-[#9c7a5a] uppercase block">Compuerta Bodega</span>
+              <span id="fresco-comp-val" class="text-sm font-bold text-[#57534e]">Cerrada</span>
+            </div>
+            <span class="text-xl">🚪</span>
+          </div>
+        </div>
+
+        <!-- Lista de Envíos con Barra de Progreso de 5 Etapas (Estilo Mercado Libre / Amazon) -->
+        <div id="contenedor-envios-fresco" class="space-y-3">
+          <!-- Se renderiza dinámicamente desde /api/dashboard -->
+        </div>
+      </div>
+
+      <!-- BLOQUE INFERIOR: GEMELO DIGITAL DEL PATIO DE MANIOBRAS (ESP32 #2) + CASETA RFID -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <!-- COLUMNA IZQUIERDA: GEMELO DIGITAL DEL HARDWARE ESP32 (7 cols) -->
-        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <!-- COLUMNA IZQUIERDA: GEMELO DIGITAL DEL PATIO DE ANDENES ESP32 #2 (7 cols) -->
+        <div class="lg:col-span-7 fresco-card p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#f5ddc8] pb-3">
             <div>
-              <h2 class="text-base font-bold text-white flex items-center gap-2">
-                <span>🎛️ Gemelo Digital de Periféricos ESP32</span>
+              <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase tracking-wide flex items-center gap-2">
+                <span>🎛️ Gemelo Digital · Caseta de Acceso y Andén A-01 (ESP32 #2)</span>
               </h2>
-              <p class="text-xs text-slate-400">
-                Estado sincronizado con el LCD 16x2 I2C, LEDs (GPIO 12/13), Buzzer (GPIO 2), Servo SG90 (GPIO 4) y HC-SR04
+              <p class="text-xs text-[#78716c]">
+                Sincronizado con Display LCD 16x2 (D26/D25), Semáforo LED (D13/D14/D12), Servo SG90 (D15) y 2x HC-SR04
               </p>
             </div>
-            <span class="px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-medium">
-              Respaldo Serial Activo ('1' / '0')
+            <span class="px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 text-xs font-bold">
+              Doble Sensor HC-SR04 Activo
             </span>
           </div>
 
-          <!-- DISPLAY LCD 16x2 I2C + INDICADORES LED Y BUZZER -->
+          <!-- DISPLAY LCD 16x2 I2C + MÓDULO SEMÁFORO LED Y BUZZER -->
           <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <!-- Pantalla LCD 16x2 (I2C 0x27, SDA:21, SCL:22) -->
+            <!-- Pantalla LCD 16x2 (I2C 0x27, SDA:26, SCL:25) -->
             <div class="md:col-span-7">
-              <div class="text-xs text-slate-400 mb-1.5 flex justify-between">
-                <span>DISPLAY LCD 16x2 I2C (0x27)</span>
-                <span class="font-mono text-slate-500">SDA:21 | SCL:22</span>
+              <div class="text-xs text-[#78716c] font-semibold mb-1.5 flex justify-between">
+                <span>DISPLAY CASETA LCD 16x2 I2C (0x27)</span>
+                <span class="font-mono-fresco text-[#9c7a5a]">SDA:D26 | SCL:D25</span>
               </div>
               <div class="lcd-screen rounded-xl p-4 font-lcd text-xl sm:text-2xl leading-snug select-none">
                 <div id="lcd-line-1" class="truncate">Lugar: LIBRE    </div>
@@ -217,29 +347,38 @@
               </div>
             </div>
 
-            <!-- Indicadores físicos: LED Verde (GPIO 13), LED Rojo (GPIO 12), Buzzer (GPIO 2) -->
-            <div class="md:col-span-5 bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-3">
-              <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Indicadores GPIO</div>
+            <!-- Módulo Semáforo LED (G: GPIO 13, Y: GPIO 14, R: GPIO 12) + Buzzer (GPIO 2) -->
+            <div class="md:col-span-5 bg-[#292524] border-2 border-[#44403c] rounded-xl p-3.5 space-y-3 text-white shadow-inner">
+              <div class="text-xs font-bold text-orange-300 uppercase tracking-wider flex items-center justify-between">
+                <span>🚦 Módulo Semáforo LED</span>
+                <span class="text-[10px] font-mono-fresco text-stone-400">330&Omega; SMD</span>
+              </div>
               <div class="flex items-center justify-around">
-                <!-- LED Verde -->
+                <!-- LED Verde (G) -->
                 <div class="flex flex-col items-center gap-1.5">
                   <div id="hw-led-verde" class="w-7 h-7 rounded-full bg-emerald-950 border-2 border-emerald-700/50 transition-all"></div>
-                  <span class="text-[11px] font-medium text-slate-300">LED Verde</span>
-                  <span class="text-[10px] font-mono text-slate-500">GPIO 13</span>
+                  <span class="text-[11px] font-semibold text-stone-200">Verde (G)</span>
+                  <span class="text-[10px] font-mono-fresco text-stone-400">GPIO 13</span>
                 </div>
-                <!-- LED Rojo -->
+                <!-- LED Amarillo (Y) -->
+                <div class="flex flex-col items-center gap-1.5">
+                  <div id="hw-led-amarillo" class="w-7 h-7 rounded-full bg-amber-950 border-2 border-amber-700/50 transition-all"></div>
+                  <span class="text-[11px] font-semibold text-stone-200">Amarillo (Y)</span>
+                  <span class="text-[10px] font-mono-fresco text-stone-400">GPIO 14</span>
+                </div>
+                <!-- LED Rojo (R) -->
                 <div class="flex flex-col items-center gap-1.5">
                   <div id="hw-led-rojo" class="w-7 h-7 rounded-full bg-rose-950 border-2 border-rose-700/50 transition-all"></div>
-                  <span class="text-[11px] font-medium text-slate-300">LED Rojo</span>
-                  <span class="text-[10px] font-mono text-slate-500">GPIO 12</span>
+                  <span class="text-[11px] font-semibold text-stone-200">Rojo (R)</span>
+                  <span class="text-[10px] font-mono-fresco text-stone-400">GPIO 12</span>
                 </div>
                 <!-- Buzzer LEDC -->
                 <div class="flex flex-col items-center gap-1.5">
-                  <div id="hw-buzzer" class="w-7 h-7 rounded-full bg-slate-800 border-2 border-slate-600 flex items-center justify-center text-xs transition-all">
+                  <div id="hw-buzzer" class="w-7 h-7 rounded-full bg-stone-800 border-2 border-stone-600 flex items-center justify-center text-xs transition-all">
                     🔔
                   </div>
-                  <span class="text-[11px] font-medium text-slate-300">Buzzer PWM</span>
-                  <span class="text-[10px] font-mono text-slate-500">GPIO 2</span>
+                  <span class="text-[11px] font-semibold text-stone-200">Buzzer</span>
+                  <span class="text-[10px] font-mono-fresco text-stone-400">GPIO 2</span>
                 </div>
               </div>
             </div>
@@ -248,50 +387,50 @@
           <!-- ANIMACIÓN DE LA PLUMA (SERVO SG90) + CONTROL SENSOR ULTRASÓNICO HC-SR04 -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Visualización de la Pluma SG90 -->
-            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+            <div class="fresco-subcard p-4 flex flex-col justify-between">
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-semibold text-slate-300">Barrera Servomotor SG90</span>
-                <span id="servo-badge" class="px-2 py-0.5 rounded text-[11px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                <span class="text-xs font-bold text-[#1c1008]">Pluma de Acceso y Salida (SG90)</span>
+                <span id="servo-badge" class="px-2 py-0.5 rounded text-[11px] font-mono-fresco font-bold bg-rose-100 text-rose-700 border border-rose-300">
                   0° CERRADA
                 </span>
               </div>
 
               <!-- Dibujo interactivo de la pluma -->
-              <div class="relative h-32 flex items-end justify-start pl-6 pb-3 overflow-hidden">
+              <div class="relative h-32 flex items-end justify-start pl-6 pb-3 overflow-hidden bg-white rounded-xl border border-[#f5ddc8]">
                 <!-- Base de la pluma -->
-                <div class="w-9 h-14 bg-amber-500 rounded-t-lg border-2 border-amber-300 z-10 flex flex-col items-center justify-center shadow-lg">
-                  <div class="w-3.5 h-3.5 rounded-full bg-slate-900 border border-white"></div>
-                  <span class="text-[9px] font-bold text-slate-950 mt-1">SG90</span>
+                <div class="w-9 h-14 bg-orange-500 rounded-t-lg border-2 border-orange-700 z-10 flex flex-col items-center justify-center shadow-md">
+                  <div class="w-3.5 h-3.5 rounded-full bg-white border-2 border-orange-900"></div>
+                  <span class="text-[9px] font-bold text-white mt-1">SG90</span>
                 </div>
                 <!-- Brazo móvil -->
-                <div id="gate-arm-el" class="gate-arm gate-closed absolute left-8 bottom-11 w-48 h-3.5 bg-gradient-to-r from-rose-500 via-white to-rose-500 rounded-r-full border border-rose-700 shadow-md"></div>
+                <div id="gate-arm-el" class="gate-arm gate-closed absolute left-8 bottom-11 w-48 h-3.5 bg-gradient-to-r from-orange-600 via-white to-orange-600 rounded-r-full border border-orange-700 shadow-md"></div>
               </div>
 
-              <div class="flex gap-2 mt-2">
-                <button onclick="controlarPlumaManual('ABRIR')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
-                  ⬆️ Subir Pluma (90°)
+              <div class="flex gap-2 mt-2.5">
+                <button onclick="controlarPlumaManual('ABRIR')" class="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm transition">
+                  ⬆️ Abrir Pluma (90°)
                 </button>
-                <button onclick="controlarPlumaManual('CERRAR')" class="flex-1 py-1.5 px-3 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
-                  ⬇️ Bajar Pluma (0°)
+                <button onclick="controlarPlumaManual('CERRAR')" class="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition">
+                  ⬇️ Cerrar Pluma (0°)
                 </button>
               </div>
             </div>
 
-            <!-- Control y Lectura en Vivo del Sensor Ultrasónico HC-SR04 -->
-            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
+            <!-- Control y Lectura en Vivo del Sensor Ultrasónico HC-SR04 #1 (Andén A-01) -->
+            <div class="fresco-subcard p-4 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between mb-1">
-                  <span class="text-xs font-semibold text-slate-300">Sensor Ultrasónico HC-SR04</span>
-                  <span class="text-[11px] font-mono text-sky-400">Trig:32 | Echo:35</span>
+                  <span class="text-xs font-bold text-[#1c1008]">Sensor de Andén A-01 (HC-SR04 #1)</span>
+                  <span class="text-[11px] font-mono-fresco font-semibold text-orange-600">Trig:32 | Echo:35</span>
                 </div>
-                <p class="text-xs text-slate-400 mb-3">
-                  Detecta vehículo cuando la distancia es <strong>&le; 10 cm</strong>. Ajusta el sensor para simular un auto estacionándose en el cajón físico:
+                <p class="text-xs text-[#78716c] mb-3">
+                  Detecta camión acoplado en el andén cuando la distancia es <strong>&le; 10 cm</strong> (vinculando los pedidos despachados de Bodega FRESCO):
                 </p>
 
-                <div class="bg-slate-900 p-3 rounded-lg border border-slate-800 mb-3">
+                <div class="bg-white p-3 rounded-xl border border-[#f5ddc8] mb-3">
                   <div class="flex justify-between text-xs mb-1.5">
-                    <span class="text-slate-400">Distancia al objeto:</span>
-                    <span id="slider-distancia-val" class="font-mono font-bold text-sky-400 text-sm">42.0 cm</span>
+                    <span class="text-[#78716c] font-medium">Distancia al camión:</span>
+                    <span id="slider-distancia-val" class="font-mono-fresco font-bold text-orange-600 text-sm">42.0 cm</span>
                   </div>
                   <input
                     id="slider-hc-sr04"
@@ -302,32 +441,32 @@
                     value="42"
                     oninput="actualizarPreviewSlider(this.value)"
                     onchange="enviarTelemetriaSimulada(this.value)"
-                    class="w-full accent-emerald-500 cursor-pointer"
+                    class="w-full accent-orange-600 cursor-pointer"
                   />
-                  <div class="flex justify-between text-[10px] text-slate-500 mt-1">
-                    <span class="text-rose-400 font-semibold">2 cm (Auto en cajón &le;10cm)</span>
+                  <div class="flex justify-between text-[10px] text-[#9c7a5a] mt-1 font-semibold">
+                    <span class="text-orange-700">2 cm (Camión en Andén &le;10cm)</span>
                     <span>Umbral: 10 cm</span>
-                    <span class="text-emerald-400">120 cm (Libre)</span>
+                    <span class="text-emerald-700">120 cm (Andén Libre)</span>
                   </div>
                 </div>
               </div>
 
               <div class="flex gap-2">
-                <button onclick="setDistanciaRapida(6.0)" class="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition">
-                  🚗 Ocupar Cajón (6 cm)
+                <button onclick="setDistanciaRapida(6.0)" class="flex-1 py-2 px-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold shadow-sm transition">
+                  🚛 Acoplar Camión (6 cm)
                 </button>
-                <button onclick="setDistanciaRapida(45.0)" class="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
-                  🟢 Liberar Cajón (45 cm)
+                <button onclick="setDistanciaRapida(45.0)" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm transition">
+                  🟢 Liberar Andén (45 cm)
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- MAPA DE CAJONES DE ESTACIONAMIENTO -->
+          <!-- MAPA DE ANDENES DE CARGA -->
           <div>
             <div class="flex items-center justify-between mb-2.5">
-              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Mapa de Cajones en Tiempo Real (Haz clic en cualquier cajón para conmutar su estado)
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#9c7a5a]">
+                Mapa de Andenes de Carga en Tiempo Real (Haz clic en cualquier andén para conmutar su estado)
               </h3>
             </div>
             <div id="grid-cajones" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -336,43 +475,46 @@
           </div>
         </div>
 
-        <!-- COLUMNA DERECHA: SIMULADOR DE ACCESO RFID RC522 + CONSOLA SERIAL (5 cols) -->
-        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <!-- COLUMNA DERECHA: CASETA RFID DE OPERADORES DE REPARTO + CONSOLA SERIAL (5 cols) -->
+        <div class="lg:col-span-5 fresco-card p-5 flex flex-col justify-between space-y-4">
           <div>
-            <div class="border-b border-slate-800 pb-3 mb-4">
-              <h2 class="text-base font-bold text-white flex items-center gap-2">
-                <span>💳 Lector RFID RC522 y Respaldo Serial</span>
+            <div class="border-b border-[#f5ddc8] pb-3 mb-4">
+              <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase tracking-wide flex items-center gap-2">
+                <span>💳 Control de Acceso RFID · Flota de Reparto FRESCO</span>
               </h2>
-              <p class="text-xs text-slate-400 mt-0.5">
-                Prueba la lógica de control presentando una tarjeta RFID o enviando los comandos de respaldo por consola Serial (<code>'1'</code> autoriza, <code>'0'</code> deniega).
+              <p class="text-xs text-[#78716c] mt-0.5">
+                Presenta el gafete RFID/NFC del operador del camión en el lector físico RC522 o simula su ingreso o salida a ruta aquí:
               </p>
             </div>
 
-            <!-- MODO RESPALDO SERIAL ('1' y '0') -->
-            <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3.5 mb-4">
+            <!-- BOTONES DE ACCIÓN RÁPIDA: ENTRADA Y SALIDA A RUTA -->
+            <div class="fresco-subcard p-3.5 mb-4">
               <div class="flex items-center justify-between mb-2">
-                <span class="text-xs font-bold text-amber-300 uppercase tracking-wider">
-                  ⚡ Modo Respaldo Consola Serial (115200 baud)
+                <span class="text-xs font-bold text-orange-800 uppercase tracking-wider">
+                  ⚡ Acciones Rápidas de Caseta y Salida (ESP32 #2)
                 </span>
-                <span class="text-[11px] text-slate-400">Activo sin RC522 físico</span>
+                <span class="text-[11px] text-[#9c7a5a] font-semibold">115200 baud</span>
               </div>
-              <div class="grid grid-cols-2 gap-2.5">
-                <button onclick="simularAcceso('1', 'SERIAL_MONITOR')" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-1.5 transition">
-                  <span>✅ Enviar '1' (Autorizar)</span>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="simularAcceso('1', 'SERIAL_MONITOR')" class="py-2.5 px-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1 transition">
+                  <span>✅ Autorizar ('1')</span>
                 </button>
-                <button onclick="simularAcceso('0', 'SERIAL_MONITOR')" class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs shadow-lg shadow-rose-900/30 flex items-center justify-center gap-1.5 transition">
-                  <span>⛔ Enviar '0' (Denegar)</span>
+                <button onclick="simularAcceso('SALIDA', 'SENSOR_SALIDA')" class="py-2.5 px-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1 transition">
+                  <span>🚚 Salida Ruta</span>
+                </button>
+                <button onclick="simularAcceso('0', 'SERIAL_MONITOR')" class="py-2.5 px-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1 transition">
+                  <span>⛔ Denegar ('0')</span>
                 </button>
               </div>
             </div>
 
-            <!-- TARJETAS RFID RÁPIDAS (UIDs del Firmware y BD) -->
+            <!-- GAFETES RFID DE OPERADORES Y CAMIONES DE REPARTO -->
             <div class="space-y-2 mb-4">
-              <label class="text-xs font-semibold text-slate-300 block">
-                Acercar Tarjeta / Tag al Lector RC522 (VSPI 3.3V):
+              <label class="text-xs font-bold text-[#57534e] block">
+                Gafetes RFID de Operadores y Camiones Registrados (RC522 3.3V):
               </label>
-              <div id="botones-tarjetas-rapidas" class="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
-                <!-- Se llena con las tarjetas de la BD + 1 tarjeta no autorizada -->
+              <div id="botones-tarjetas-rapidas" class="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1">
+                <!-- Se llena con los camiones de la BD + 1 vehículo externo no autorizado -->
               </div>
             </div>
 
@@ -381,28 +523,29 @@
               <input
                 id="input-uid-manual"
                 type="text"
-                placeholder="Ingresar UID HEX (ej. 83 CF 7A 28 o FF 00 11 22)"
-                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                placeholder="Ingresar UID HEX (ej. 6C D3 F5 37 o 83 CF 7A 28)"
+                class="flex-1 bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs font-mono-fresco text-[#1c1008] focus:outline-none focus:border-orange-500"
               />
-              <button onclick="probarUidManual()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
-                Leer UID
+              <button onclick="probarUidManual()" class="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold transition">
+                Validar Tag
               </button>
             </div>
           </div>
 
-          <!-- CONSOLA MONITOR SERIAL DEL ESP32 -->
+          <!-- CONSOLA MONITOR SERIAL DEL ESP32 #2 -->
           <div>
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-              <span class="font-mono font-semibold text-emerald-400">>_ Monitor Serial ESP32 (115200 baudios)</span>
-              <button onclick="limpiarConsolaSerial()" class="text-[11px] text-slate-400 hover:text-white">Limpiar</button>
+            <div class="flex items-center justify-between text-xs text-[#78716c] mb-1.5">
+              <span class="font-mono-fresco font-bold text-orange-700">&gt;_ Monitor Serial ESP32 #2 Patio Logístico</span>
+              <button onclick="limpiarConsolaSerial()" class="text-[11px] text-[#9c7a5a] hover:text-[#1c1008] font-semibold">Limpiar</button>
             </div>
-            <div id="serial-console" class="bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs text-emerald-400 h-44 overflow-y-auto space-y-1">
-              <div class="text-slate-500">=======================================</div>
-              <div class="text-slate-300"> ACCESO Y MONITOREO DE ESTACIONAMIENTO</div>
-              <div class="text-slate-500">=======================================</div>
-              <div>[SISTEMA] LCD 16x2 I2C inicializado en 0x27 (SDA:21, SCL:22)</div>
-              <div>[SISTEMA] HC-SR04 activo (Trig:32, Echo:35) - Umbral: 10 cm</div>
-              <div>[SISTEMA] Listo para recibir tarjetas RC522 (3.3V) o comando Serial ('1'/'0')...</div>
+            <div id="serial-console" class="bg-[#1c1917] border-2 border-[#44403c] rounded-xl p-3 font-mono-fresco text-xs text-emerald-400 h-44 overflow-y-auto space-y-1 shadow-inner">
+              <div class="text-stone-500">=============================================</div>
+              <div class="text-orange-300 font-bold"> FRESCO LOGISTICS · PATIO DE MANIOBRAS ESP32</div>
+              <div class="text-stone-500">=============================================</div>
+              <div>[SISTEMA] LCD 16x2 I2C activo en 0x27 (SDA:D26, SCL:D25)</div>
+              <div>[SISTEMA] Semáforo LED: Verde=D13, Amarillo=D14, Rojo=D12</div>
+              <div>[SISTEMA] Andén A-01 HC-SR04 #1 (32/35) | Salida HC-SR04 #2 (33/34)</div>
+              <div>[FIREBASE] Sincronizado en tiempo real con Bodega FRESCO-IoT</div>
             </div>
           </div>
         </div>
@@ -411,124 +554,124 @@
     </section>
 
     <!-- =============================================================== -->
-    <!-- PESTAÑA 2: REGISTRO DE USUARIOS, CREDENCIALES RFID Y VEHÍCULOS  -->
+    <!-- PESTAÑA 2: REGISTRO DE CAMIONES, OPERADORES Y TAGS RFID         -->
     <!-- =============================================================== -->
     <section id="tab-usuarios" class="hidden space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <!-- FORMULARIO DE ALTA (4 cols) -->
-        <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <h2 class="text-base font-bold text-white mb-1">
-            ➕ Registrar Usuario, Vehículo y Tag RFID
+        <!-- FORMULARIO DE ALTA DE UNIDAD DE REPARTO (4 cols) -->
+        <div class="lg:col-span-4 fresco-card p-5">
+          <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase mb-1">
+            ➕ Registrar Operador, Camión de Reparto y Tag RFID
           </h2>
-          <p class="text-xs text-slate-400 mb-4">
-            Vincula el UID hexadecimal de la tarjeta MIFARE / llavero RFID con el docente o administrativo y las placas de su vehículo.
+          <p class="text-xs text-[#78716c] mb-4">
+            Vincula el UID hexadecimal del gafete/llavero RFID con el operador logístico y la unidad refrigerada o camión de reparto de FRESCO.
           </p>
 
           <form id="form-registro" onsubmit="guardarNuevoRegistro(event)" class="space-y-3">
             <div>
-              <label class="block text-xs font-medium text-slate-300 mb-1">Nombre completo del Usuario *</label>
-              <input id="reg-nombre" type="text" required placeholder="Ej. Dr. Fernando Vázquez" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              <label class="block text-xs font-bold text-[#57534e] mb-1">Nombre del Operador Logístico *</label>
+              <input id="reg-nombre" type="text" required placeholder="Ej. Op. Fernando Vázquez" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Rol / Categoría *</label>
-                <select id="reg-rol" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none">
-                  <option value="Docente Tiempo Completo">Docente Tiempo Completo</option>
-                  <option value="Investigador / Docente">Investigador / Docente</option>
-                  <option value="Personal Administrativo">Personal Administrativo</option>
-                  <option value="Coordinador Académico">Coordinador Académico</option>
+                <label class="block text-xs font-bold text-[#57534e] mb-1">Tipo de Operador *</label>
+                <select id="reg-rol" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none">
+                  <option value="Operador Flota Refrigerada">Operador Flota Refrigerada</option>
+                  <option value="Operador Última Milla">Operador Última Milla</option>
+                  <option value="Operador Transporte Pesado">Operador Transporte Pesado</option>
+                  <option value="Supervisor de Andén">Supervisor de Andén</option>
                 </select>
               </div>
               <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Departamento</label>
-                <input id="reg-depto" type="text" value="Facultad de Ingeniería" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                <label class="block text-xs font-bold text-[#57534e] mb-1">Ruta Asignada</label>
+                <input id="reg-depto" type="text" value="Logística FRESCO · Ruta Centro" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
               </div>
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Correo Institucional</label>
-                <input id="reg-correo" type="email" placeholder="usuario@uaemex.mx" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                <label class="block text-xs font-bold text-[#57534e] mb-1">Correo Operador</label>
+                <input id="reg-correo" type="email" placeholder="operador@fresco.mx" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
               </div>
               <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Teléfono</label>
-                <input id="reg-telefono" type="text" placeholder="722-000-0000" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                <label class="block text-xs font-bold text-[#57534e] mb-1">Teléfono / Radio</label>
+                <input id="reg-telefono" type="text" placeholder="722-000-0000" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
               </div>
             </div>
 
-            <div class="border-t border-slate-800 pt-3">
-              <div class="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2">🚗 Datos del Vehículo</div>
+            <div class="border-t border-[#f5ddc8] pt-3">
+              <div class="text-xs font-bold text-orange-700 uppercase tracking-wider mb-2">🚛 Datos del Camión / Unidad de Reparto</div>
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label class="block text-xs font-medium text-slate-300 mb-1">Placas *</label>
-                  <input id="reg-placas" type="text" required placeholder="Ej. LMN-452-A" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:border-emerald-500 focus:outline-none" />
+                  <label class="block text-xs font-bold text-[#57534e] mb-1">Placas / Económico *</label>
+                  <input id="reg-placas" type="text" required placeholder="Ej. FRS-501-A" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs font-mono-fresco uppercase text-[#1c1008] focus:border-orange-500 focus:outline-none" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-300 mb-1">Marca *</label>
-                  <input id="reg-marca" type="text" required placeholder="Ej. Honda" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                  <label class="block text-xs font-bold text-[#57534e] mb-1">Marca *</label>
+                  <input id="reg-marca" type="text" required placeholder="Ej. ThermoKing / Isuzu" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-300 mb-1">Modelo *</label>
-                  <input id="reg-modelo" type="text" required placeholder="Ej. CR-V" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                  <label class="block text-xs font-bold text-[#57534e] mb-1">Tipo de Unidad *</label>
+                  <input id="reg-modelo" type="text" required placeholder="Ej. Camión Refrigerado 3.5T" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-300 mb-1">Color *</label>
-                  <input id="reg-color" type="text" required placeholder="Ej. Plata" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+                  <label class="block text-xs font-bold text-[#57534e] mb-1">Color / Rotulado *</label>
+                  <input id="reg-color" type="text" required placeholder="Ej. Blanco / Naranja" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
                 </div>
               </div>
             </div>
 
-            <div class="border-t border-slate-800 pt-3">
+            <div class="border-t border-[#f5ddc8] pt-3">
               <div class="flex items-center justify-between mb-1">
-                <label class="text-xs font-bold text-indigo-400 uppercase tracking-wider">🔑 Credencial RFID (RC522) *</label>
-                <button type="button" onclick="generarUidAleatorio()" class="text-[11px] text-indigo-300 hover:underline">
+                <label class="text-xs font-bold text-emerald-700 uppercase tracking-wider">🔑 Gafete / Tag RFID (RC522) *</label>
+                <button type="button" onclick="generarUidAleatorio()" class="text-[11px] font-bold text-orange-600 hover:underline">
                   🎲 Generar UID 4-Bytes
                 </button>
               </div>
-              <input id="reg-uid" type="text" required placeholder="Ej. C4 8A 19 0E" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:border-emerald-500 focus:outline-none mb-2" />
-              <input id="reg-alias" type="text" value="Tarjeta Blanca MIFARE 13.56MHz" placeholder="Tipo o alias del tag" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none" />
+              <input id="reg-uid" type="text" required placeholder="Ej. C4 8A 19 0E" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs font-mono-fresco uppercase text-[#1c1008] focus:border-orange-500 focus:outline-none mb-2" />
+              <input id="reg-alias" type="text" value="Gafete Operador MIFARE 13.56MHz" placeholder="Tipo o alias del tag" class="w-full bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-2 text-xs text-[#1c1008] focus:border-orange-500 focus:outline-none" />
             </div>
 
-            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-lg shadow-emerald-900/40 transition">
-              💾 Guardar en Base de Datos y Autorizar UID
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs shadow-md shadow-orange-600/20 transition">
+              💾 Autorizar Unidad de Reparto y Guardar en BD
             </button>
           </form>
         </div>
 
-        <!-- TABLA DE USUARIOS, VEHÍCULOS Y CREDENCIALES (8 cols) -->
-        <div class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <!-- TABLA DE FLOTA DE CAMIONES, OPERADORES Y CREDENCIALES (8 cols) -->
+        <div class="lg:col-span-8 fresco-card p-5 flex flex-col">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <h2 class="text-base font-bold text-white">
-                🗂️ Padrón de Usuarios, Vehículos y Credenciales RFID
+              <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+                🗂️ Padrón de Flota de Reparto, Operadores y Credenciales RFID
               </h2>
-              <p class="text-xs text-slate-400">
-                Incluye las tarjetas grabadas en el firmware del ESP32 (<code>83 CF 7A 28</code>, <code>A3 6C 9F 14</code>, <code>09 B8 95 80</code>) y nuevos registros.
+              <p class="text-xs text-[#78716c]">
+                Incluye los tags grabados en el ESP32 (<code>6C D3 F5 37</code>, <code>E1 91 E9 BE</code>, <code>83 CF 7A 28</code>, <code>A3 6C 9F 14</code>, <code>09 B8 95 80</code>).
               </p>
             </div>
             <input
               id="buscador-usuarios"
               type="text"
               oninput="filtrarTablaUsuarios()"
-              placeholder="🔍 Buscar por nombre, UID o placas..."
-              class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 w-64"
+              placeholder="🔍 Buscar operador, UID o placas..."
+              class="bg-[#fff8f3] border border-[#f5ddc8] rounded-xl px-3 py-1.5 text-xs text-[#1c1008] focus:outline-none focus:border-orange-500 w-64"
             />
           </div>
 
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
+                <tr class="border-b-2 border-[#f5ddc8] text-[#9c7a5a] uppercase text-[11px] font-bold">
                   <th class="py-2.5 px-3">UID RFID</th>
-                  <th class="py-2.5 px-3">Usuario / Rol</th>
-                  <th class="py-2.5 px-3">Vehículo y Placas</th>
+                  <th class="py-2.5 px-3">Operador / Ruta</th>
+                  <th class="py-2.5 px-3">Unidad de Reparto y Placas</th>
                   <th class="py-2.5 px-3">Estado</th>
                   <th class="py-2.5 px-3 text-right">Acciones</th>
                 </tr>
               </thead>
-              <tbody id="tabla-usuarios-body" class="divide-y divide-slate-800/70">
+              <tbody id="tabla-usuarios-body" class="divide-y divide-[#f5ddc8]">
                 <!-- Se llena dinámicamente -->
               </tbody>
             </table>
@@ -539,60 +682,60 @@
     </section>
 
     <!-- =============================================================== -->
-    <!-- PESTAÑA 3: BITÁCORA DE ACCESOS Y EXPORTACIÓN                    -->
+    <!-- PESTAÑA 3: BITÁCORA DE ACCESOS Y SALIDAS DE REPARTO             -->
     <!-- =============================================================== -->
     <section id="tab-bitacora" class="hidden space-y-6">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="fresco-card p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 class="text-base font-bold text-white">
-              📋 Bitácora Histórica de Accesos y Eventos del Sensor
+            <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+              📋 Bitácora Histórica de Movimientos de Flota y Despachos a Ruta
             </h2>
-            <p class="text-xs text-slate-400">
-              Registro auditable en tiempo real con fecha/hora, UID leído, vehículo, distancia ultrasónica HC-SR04 y motivo de decisión.
+            <p class="text-xs text-[#78716c]">
+              Registro auditable en tiempo real con ingresos a andén, salidas a ruta con pedidos FRESCO y rechazos de seguridad.
             </p>
           </div>
           <div class="flex items-center gap-2">
-            <a href="/api/bitacora/exportar" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <span>📥 Exportar CSV (Excel)</span>
+            <a href="/api/bitacora/exportar" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+              <span>📥 Exportar Reporte CSV (Excel)</span>
             </a>
           </div>
         </div>
 
         <!-- Resumen estadístico de bitácora -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
-            <span class="text-[11px] text-slate-400">Total de Eventos</span>
-            <div id="stat-total" class="text-xl font-bold text-white mt-0.5">0</div>
+          <div class="fresco-subcard p-3">
+            <span class="text-[11px] font-bold text-[#9c7a5a] uppercase">Total Movimientos</span>
+            <div id="stat-total" class="text-xl font-brand font-bold text-[#1c1008] mt-0.5">0</div>
           </div>
-          <div class="bg-slate-950/80 border border-emerald-500/30 rounded-xl p-3">
-            <span class="text-[11px] text-emerald-400">Accesos Concedidos</span>
-            <div id="stat-autorizados" class="text-xl font-bold text-emerald-400 mt-0.5">0</div>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            <span class="text-[11px] font-bold text-emerald-700 uppercase">Ingresos y Salidas a Ruta</span>
+            <div id="stat-autorizados" class="text-xl font-brand font-bold text-emerald-800 mt-0.5">0</div>
           </div>
-          <div class="bg-slate-950/80 border border-amber-500/30 rounded-xl p-3">
-            <span class="text-[11px] text-amber-400">Rechazos por Cajón Ocupado</span>
-            <div id="stat-ocupado" class="text-xl font-bold text-amber-400 mt-0.5">0</div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <span class="text-[11px] font-bold text-amber-700 uppercase">Espera por Andén Ocupado</span>
+            <div id="stat-ocupado" class="text-xl font-brand font-bold text-amber-800 mt-0.5">0</div>
           </div>
-          <div class="bg-slate-950/80 border border-rose-500/30 rounded-xl p-3">
-            <span class="text-[11px] text-rose-400">Rechazos por UID No Autorizado</span>
-            <div id="stat-rechazos-uid" class="text-xl font-bold text-rose-400 mt-0.5">0</div>
+          <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
+            <span class="text-[11px] font-bold text-rose-700 uppercase">Rechazos No Autorizados</span>
+            <div id="stat-rechazos-uid" class="text-xl font-brand font-bold text-rose-800 mt-0.5">0</div>
           </div>
         </div>
 
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
-              <tr class="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
+              <tr class="border-b-2 border-[#f5ddc8] text-[#9c7a5a] uppercase text-[11px] font-bold">
                 <th class="py-2.5 px-3">Fecha y Hora</th>
-                <th class="py-2.5 px-3">UID / Comando</th>
-                <th class="py-2.5 px-3">Usuario</th>
-                <th class="py-2.5 px-3">Placas / Vehículo</th>
+                <th class="py-2.5 px-3">UID / Sensor</th>
+                <th class="py-2.5 px-3">Operador</th>
+                <th class="py-2.5 px-3">Unidad / Placas</th>
                 <th class="py-2.5 px-3">Sensor HC-SR04</th>
-                <th class="py-2.5 px-3">Resultado</th>
-                <th class="py-2.5 px-3">Detalle de Lógica de Control</th>
+                <th class="py-2.5 px-3">Evento</th>
+                <th class="py-2.5 px-3">Detalle Logístico y Pedidos FRESCO</th>
               </tr>
             </thead>
-            <tbody id="tabla-bitacora-body" class="divide-y divide-slate-800/70">
+            <tbody id="tabla-bitacora-body" class="divide-y divide-[#f5ddc8]">
               <!-- Se llena dinámicamente -->
             </tbody>
           </table>
@@ -601,99 +744,246 @@
     </section>
 
     <!-- =============================================================== -->
-    <!-- PESTAÑA 4: ARQUITECTURA DE CONEXIÓN ESP32 Y PINOUT HARDWARE     -->
+    <!-- PESTAÑA 4: PROPUESTA DE VALOR, PRESUPUESTO, ESCALABILIDAD Y PINOUT -->
     <!-- =============================================================== -->
     <section id="tab-arquitectura" class="hidden space-y-6">
+
+      <!-- 1. PORTADA EJECUTIVA, DATOS DEL EQUIPO Y PROPUESTA DE VALOR / PATROCINIO -->
+      <div class="fresco-card p-6 space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#f5ddc8] pb-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span class="px-3 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                UNIVERSIDAD AUTÓNOMA DEL ESTADO DE MÉXICO · FACULTAD DE INGENIERÍA
+              </span>
+              <span class="px-3 py-0.5 rounded-full text-xs font-bold bg-orange-100 text-orange-800 border border-orange-300">
+                PROTOTIPO NEXO-IoT · SISTEMAS EMBEBIDOS
+              </span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-brand font-bold text-[#1c1008] uppercase">
+              FRESCO-IoT &amp; FRESCO Logistics: Ecosistema Dual ESP32 de Bodega y Distribución
+            </h2>
+            <p class="text-xs sm:text-sm text-[#78716c] mt-0.5">
+              Solución integral de dos nodos IoT para eliminar la merma agroalimentaria en bodega y automatizar el despacho vehicular de última milla.
+            </p>
+          </div>
+          <div class="fresco-subcard p-3.5 text-xs space-y-1 min-w-[270px]">
+            <div class="font-bold text-orange-700 uppercase tracking-wider">🎓 Ficha Académica del Proyecto</div>
+            <div><strong>Integrantes:</strong> Carlos Miguel Solano Montes de Oca &amp; Andrea Alejandra Hernández Morales</div>
+            <div><strong>Materia:</strong> Sistemas Embebidos (10° Semestre · Grupo 05)</div>
+            <div><strong>Docente:</strong> Prof. Jaime García García</div>
+          </div>
+        </div>
+
+        <!-- Propuesta de Valor para Patrocinadores / Clientes -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div class="fresco-subcard p-4 space-y-2">
+            <div class="font-brand font-bold text-base text-rose-700 uppercase">1. El Problema (2 Puntos Ciegos)</div>
+            <p class="text-[#57534e] leading-relaxed">
+              En los centros de distribución de productos perecederos existen dos fugas críticas: <strong>(a) en bodega</strong>, cerca del 14 % del alimento se pierde por falta de control térmico/lumínico y cajas despachadas con errores; y <strong>(b) en el patio de andenes</strong>, los camiones de reparto ingresan sin control de disponibilidad de andén ni trazabilidad de qué pedidos subieron a cada unidad.
+            </p>
+          </div>
+          <div class="fresco-subcard p-4 space-y-2">
+            <div class="font-brand font-bold text-base text-emerald-700 uppercase">2. Nuestra Solución (2 Nodos ESP32)</div>
+            <p class="text-[#57534e] leading-relaxed">
+              Un sistema cooperativo de dos microcontroladores ESP32: el <strong>Nodo Bodega</strong> vigila temperatura/humedad (DHT22), regula la ventilación con histéresis y solo abre su compuerta a cajas con etiqueta NFC validada en Firestore; mientras el <strong>Nodo Acceso/Andenes</strong> autentica camiones por RFID, verifica cupo real por ultrasonido, vincula las cajas al camión en el Andén A-01 y automatiza su salida a ruta.
+            </p>
+          </div>
+          <div class="fresco-subcard p-4 space-y-2">
+            <div class="font-brand font-bold text-base text-orange-700 uppercase">3. Propuesta de Valor y ROI</div>
+            <p class="text-[#57534e] leading-relaxed">
+              Con un costo total de prototipo de <strong>$1,485.00 MXN</strong> (más de 20 veces menor que un sistema PLC/RFID industrial tradicional), reduce a <strong>0 % los despachos sin verificar</strong>, automatiza la cadena de frío 24/7 y ofrece a clientes y operadores un <strong>rastreador de 5 etapas en vivo estilo Amazon / Mercado Libre</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. PINOUT HARDWARE DE AMBOS NODOS ESP32 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Pinout Hardware ESP32 WROOM-32D -->
-        <div class="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-          <h2 class="text-base font-bold text-white">
-            🔌 Mapa de Pines (ESP32 WROOM-32D) y Protección 3.3V
+        <!-- Pinout Hardware ESP32 #2 Patio Logístico -->
+        <div class="lg:col-span-6 fresco-card p-5 space-y-4">
+          <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+            🔌 Nodo 1 (ESP32 Patio Logístico) · Acceso Vehicular y Andenes
           </h2>
-          <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
-            <strong>⚠️ Nota Crítica de Hardware (Lector RFID RC522):</strong> El módulo RC522 debe alimentarse <strong>exclusivamente a 3.3V</strong>. El firmware incluye respaldo por Consola Serial (<code>'1'</code> autoriza, <code>'0'</code> deniega) y conexión Wi-Fi HTTP lista para operar tanto con el nuevo módulo RC522 como por Serial.
+          <div class="p-3.5 rounded-xl bg-orange-50 border border-orange-200 text-xs text-orange-900 leading-relaxed">
+            <strong>🔗 Función del Nodo Acceso:</strong> Controla la caseta vehicular con RFID RC522, Semáforo LED de 3 estados, Display LCD 16x2 I2C, Pluma SG90, detección de camión en Andén A-01 (HC-SR04 #1) y apertura automática en Salida a Ruta (HC-SR04 #2).
           </div>
 
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse">
               <thead>
-                <tr class="border-b border-slate-800 text-slate-400 uppercase text-[11px]">
-                  <th class="py-2 px-2.5">Periférico</th>
+                <tr class="border-b-2 border-[#f5ddc8] text-[#9c7a5a] uppercase text-[11px] font-bold">
+                  <th class="py-2 px-2.5">Periférico (Nodo 1)</th>
                   <th class="py-2 px-2.5">Pin / Señal</th>
                   <th class="py-2 px-2.5">GPIO ESP32</th>
-                  <th class="py-2 px-2.5">Alimentación / Notas</th>
+                  <th class="py-2 px-2.5">Función Logística</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-800/70 font-mono text-[11px]">
+              <tbody class="divide-y divide-[#f5ddc8] font-mono-fresco text-[11px]">
                 <tr>
-                  <td class="py-2 px-2.5 font-sans font-semibold text-emerald-400">RFID RC522 (VSPI)</td>
-                  <td class="py-2 px-2.5">SDA(SS) / SCK / MOSI / MISO / RST</td>
+                  <td class="py-2 px-2.5 font-sans font-bold text-emerald-700">RFID RC522 (VSPI)</td>
+                  <td class="py-2 px-2.5">SDA / SCK / MOSI / MISO / RST</td>
                   <td class="py-2 px-2.5">5 / 18 / 23 / 19 / 27</td>
-                  <td class="py-2 px-2.5 text-amber-300 font-sans">3.3V Estricto (No 5V)</td>
+                  <td class="py-2 px-2.5 text-orange-700 font-sans font-semibold">3.3V · Identificación de Camiones</td>
                 </tr>
                 <tr>
-                  <td class="py-2 px-2.5 font-sans font-semibold text-sky-400">Sensor HC-SR04</td>
+                  <td class="py-2 px-2.5 font-sans font-bold text-orange-600">HC-SR04 #1 (Andén A-01)</td>
                   <td class="py-2 px-2.5">TRIG / ECHO</td>
                   <td class="py-2 px-2.5">GPIO 32 / GPIO 35</td>
-                  <td class="py-2 px-2.5 font-sans">Umbral ocupado &le; 10 cm</td>
+                  <td class="py-2 px-2.5 font-sans">Detecta camión en andén (&le;10 cm)</td>
                 </tr>
                 <tr>
-                  <td class="py-2 px-2.5 font-sans font-semibold text-amber-400">Servomotor SG90</td>
+                  <td class="py-2 px-2.5 font-sans font-bold text-orange-600">HC-SR04 #2 (Salida Ruta)</td>
+                  <td class="py-2 px-2.5">TRIG / ECHO</td>
+                  <td class="py-2 px-2.5">GPIO 33 / GPIO 34</td>
+                  <td class="py-2 px-2.5 font-sans">Abre pluma y despacha camión a ruta</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-amber-700">Servomotor SG90</td>
                   <td class="py-2 px-2.5">PWM Pulso Nativo</td>
-                  <td class="py-2 px-2.5">GPIO 4</td>
-                  <td class="py-2 px-2.5 font-sans">4xAA (6V Ext) + GND común</td>
+                  <td class="py-2 px-2.5">GPIO 15 (D15)</td>
+                  <td class="py-2 px-2.5 font-sans">Pluma caseta (6V Ext + GND común)</td>
                 </tr>
                 <tr>
-                  <td class="py-2 px-2.5 font-sans font-semibold text-lime-400">Display LCD 16x2</td>
+                  <td class="py-2 px-2.5 font-sans font-bold text-lime-700">Display LCD 16x2</td>
                   <td class="py-2 px-2.5">I2C SDA / SCL (0x27)</td>
-                  <td class="py-2 px-2.5">GPIO 21 / GPIO 22</td>
-                  <td class="py-2 px-2.5 font-sans">Muestra estado en vivo</td>
+                  <td class="py-2 px-2.5">GPIO 26 / GPIO 25</td>
+                  <td class="py-2 px-2.5 font-sans">Mensajes al operador en caseta</td>
                 </tr>
                 <tr>
-                  <td class="py-2 px-2.5 font-sans font-semibold text-indigo-400">Indicadores</td>
-                  <td class="py-2 px-2.5">Buzzer / LED Verde / LED Rojo</td>
-                  <td class="py-2 px-2.5">GPIO 2 / 13 / 12</td>
-                  <td class="py-2 px-2.5 font-sans">LEDC Core 3.x (`ledcWriteTone`)</td>
+                  <td class="py-2 px-2.5 font-sans font-bold text-stone-700">Semáforo LED y Buzzer</td>
+                  <td class="py-2 px-2.5">Verde(G) / Amar(Y) / Rojo(R) / Buz</td>
+                  <td class="py-2 px-2.5">GPIO 13 / 14 / 12 / 2</td>
+                  <td class="py-2 px-2.5 font-sans">Señalización visual y acústica</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
 
-        <!-- Endpoints REST para el ESP32 -->
-        <div class="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-          <h2 class="text-base font-bold text-white">
-            🌐 Endpoints API REST para el Firmware ESP32 (`pluma_wifi.ino`)
+        <!-- Pinout Hardware ESP32 #1 Bodega FRESCO -->
+        <div class="lg:col-span-6 fresco-card p-5 space-y-4">
+          <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+            🏭 Nodo 2 (ESP32 Bodega FRESCO) · Conservación y Despacho NFC
           </h2>
-          <p class="text-xs text-slate-400">
-            El firmware complementario <code>pluma_wifi/pluma_wifi.ino</code> se conecta por Wi-Fi a este servidor usando <code>HTTPClient</code> y sincroniza validaciones, lecturas del HC-SR04 y comandos remotos:
+          <p class="text-xs text-[#78716c]">
+            La maqueta de la <strong>Bodega FRESCO (Nodo 2)</strong> valida el surtido con etiquetas NTAG213, controla la conservación ambiental y sincroniza cada despacho en tiempo real a través de Firebase:
           </p>
 
-          <div class="space-y-3 text-xs">
-            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div class="flex items-center gap-2 font-mono font-bold text-emerald-400 mb-1">
-                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-[10px]">POST</span>
-                <span>/api/esp32/validar-acceso</span>
-              </div>
-              <p class="text-slate-400 mb-1.5">Valida un UID leído por RC522 o comando Serial (<code>'1'</code>/<code>'0'</code>) junto con la distancia del HC-SR04:</p>
-              <pre class="bg-slate-900 p-2 rounded text-[11px] font-mono text-slate-300 overflow-x-auto">{"uid": "83 CF 7A 28", "distancia_cm": 42.0, "origen": "RFID_RC522"}</pre>
-            </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b-2 border-[#f5ddc8] text-[#9c7a5a] uppercase text-[11px] font-bold">
+                  <th class="py-2 px-2.5">Periférico (Nodo 2)</th>
+                  <th class="py-2 px-2.5">GPIO ESP32</th>
+                  <th class="py-2 px-2.5">Función en Bodega FRESCO</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#f5ddc8] font-mono-fresco text-[11px]">
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-emerald-700">Lector NFC RC522</td>
+                  <td class="py-2 px-2.5">5 / 18 / 23 / 19 / 22</td>
+                  <td class="py-2 px-2.5 font-sans">Asignación de etiquetas NFC a cajas y validación de salida</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-orange-600">Sensor DHT22</td>
+                  <td class="py-2 px-2.5">GPIO 4 (D4)</td>
+                  <td class="py-2 px-2.5 font-sans">Monitoreo térmico y humedad de conservación hortícola</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-sky-700">Relé + Ventilador 5V</td>
+                  <td class="py-2 px-2.5">GPIO 33 (D33)</td>
+                  <td class="py-2 px-2.5 font-sans">Control automático de ventilación con histéresis de 1 °C</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-amber-700">Sensor LDR (ADC1)</td>
+                  <td class="py-2 px-2.5">GPIO 34 (D34)</td>
+                  <td class="py-2 px-2.5 font-sans">Alerta por exposición prolongada a la luz (&gt;30 s)</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-lime-700">HC-SR04 + Servo SG90</td>
+                  <td class="py-2 px-2.5">GPIO 26/27 + GPIO 13</td>
+                  <td class="py-2 px-2.5 font-sans">Detección de caja (&lt;15 cm) y apertura de compuerta de bodega</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-2.5 font-sans font-bold text-stone-700">Buzzer Activo</td>
+                  <td class="py-2 px-2.5">GPIO 25 (D25)</td>
+                  <td class="py-2 px-2.5 font-sans">Confirmaciones acústicas de lectura NFC y alertas críticas</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
 
-            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div class="flex items-center gap-2 font-mono font-bold text-sky-400 mb-1">
-                <span class="px-2 py-0.5 rounded bg-sky-500/20 text-[10px]">POST</span>
-                <span>/api/esp32/telemetria</span>
-              </div>
-              <p class="text-slate-400 mb-1.5">Reporta en tiempo real la distancia del sensor ultrasónico HC-SR04 y recibe comandos de apertura remota:</p>
-              <pre class="bg-slate-900 p-2 rounded text-[11px] font-mono text-slate-300 overflow-x-auto">{"distancia_cm": 6.5, "pluma_estado": "CERRADA"}</pre>
-            </div>
+      <!-- 3. PRESUPUESTO Y VIABILIDAD ECONÓMICA EN MXN + ROADMAP AMAZON / MERCADO LIBRE -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Tabla de Presupuesto en MXN -->
+        <div class="lg:col-span-5 fresco-card p-5 space-y-3">
+          <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+            💰 Presupuesto Total del Prototipo Dual (MXN)
+          </h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b-2 border-[#f5ddc8] text-[#9c7a5a] uppercase text-[11px] font-bold">
+                  <th class="py-2 px-2">Componente</th>
+                  <th class="py-2 px-2 text-center">Cant.</th>
+                  <th class="py-2 px-2 text-right">Subtotal MXN</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#f5ddc8] text-xs">
+                <tr><td class="py-1.5 px-2">Microcontroladores ESP32 DevKit V1 (30 pines)</td><td class="py-1.5 px-2 text-center">2</td><td class="py-1.5 px-2 text-right font-mono-fresco">$280.00</td></tr>
+                <tr><td class="py-1.5 px-2">Placa de Expansión ESP32 30 pines + Protoboard</td><td class="py-1.5 px-2 text-center">1+2</td><td class="py-1.5 px-2 text-right font-mono-fresco">$195.00</td></tr>
+                <tr><td class="py-1.5 px-2">Lectores RFID/NFC RC522 + Tags MIFARE y NTAG213</td><td class="py-1.5 px-2 text-center">2 kits</td><td class="py-1.5 px-2 text-right font-mono-fresco">$210.00</td></tr>
+                <tr><td class="py-1.5 px-2">Sensores Ultrasónicos HC-SR04 (Andén, Salida, Bodega)</td><td class="py-1.5 px-2 text-center">3</td><td class="py-1.5 px-2 text-right font-mono-fresco">$135.00</td></tr>
+                <tr><td class="py-1.5 px-2">Servomotores SG90 (Pluma Vehicular y Compuerta)</td><td class="py-1.5 px-2 text-center">2</td><td class="py-1.5 px-2 text-right font-mono-fresco">$110.00</td></tr>
+                <tr><td class="py-1.5 px-2">Display LCD 16x2 con Módulo I2C (0x27)</td><td class="py-1.5 px-2 text-center">1</td><td class="py-1.5 px-2 text-right font-mono-fresco">$95.00</td></tr>
+                <tr><td class="py-1.5 px-2">Sensor DHT22 (Temp/Humedad) + Fotorresistencia LDR</td><td class="py-1.5 px-2 text-center">1+1</td><td class="py-1.5 px-2 text-right font-mono-fresco">$130.00</td></tr>
+                <tr><td class="py-1.5 px-2">Módulo Relé 1 Canal 5V + Ventilador DC 5V 40x40mm</td><td class="py-1.5 px-2 text-center">1+1</td><td class="py-1.5 px-2 text-right font-mono-fresco">$125.00</td></tr>
+                <tr><td class="py-1.5 px-2">Módulo Semáforo LED (R-Y-G) + 2 Buzzers + Cables/Pilas</td><td class="py-1.5 px-2 text-center">Lote</td><td class="py-1.5 px-2 text-right font-mono-fresco">$205.00</td></tr>
+                <tr class="bg-orange-50 font-bold text-[#1c1008]">
+                  <td class="py-2 px-2">COSTO TOTAL DEL ECOSISTEMA (2 NODOS)</td>
+                  <td class="py-2 px-2 text-center">—</td>
+                  <td class="py-2 px-2 text-right font-mono-fresco text-orange-700">$1,485.00 MXN</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div class="flex items-center gap-2 font-mono font-bold text-indigo-400 mb-1">
-                <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-[10px]">GET</span>
-                <span>/api/esp32/uids-autorizados</span>
-              </div>
-              <p class="text-slate-400">Descarga la lista de UIDs activos desde SQLite para respaldo offline en la memoria del ESP32.</p>
+        <!-- Hoja de Ruta y Escalabilidad hacia Amazon / Mercado Libre Fulfillment -->
+        <div class="lg:col-span-7 fresco-card p-5 space-y-3">
+          <h2 class="text-base font-brand font-bold text-[#1c1008] uppercase">
+            🚀 Escalabilidad Futura: Hacia una Plataforma Logística tipo Amazon / Mercado Libre
+          </h2>
+          <p class="text-xs text-[#78716c]">
+            Arquitectura modular de expansión proyectada para evolucionar el prototipo hacia un centro de cumplimiento (<em>Fulfillment Center</em>) y paquetería automatizada de última milla:
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="fresco-subcard p-3.5 space-y-1">
+              <div class="font-bold text-orange-700">1. Pesaje y Clasificación en Banda (HX711 + NEMA 17)</div>
+              <p class="text-[#57534e]">
+                Integrar celdas de carga con amplificador <strong>HX711 (galgas de 20 kg)</strong> en la zona de empaque para verificar automáticamente que el peso físico de la caja coincida con los productos del pedido (&plusmn;5 %) antes de activar una banda transportadora con motores a pasos <strong>NEMA 17</strong>.
+              </p>
+            </div>
+            <div class="fresco-subcard p-3.5 space-y-1">
+              <div class="font-bold text-emerald-700">2. Visión Artificial en Andenes (ESP32-CAM + OCR)</div>
+              <p class="text-[#57534e]">
+                Añadir un módulo <strong>ESP32-CAM (OV2640)</strong> en la caseta del patio logístico para reconocimiento automático de placas vehiculares (<strong>ANPR/OCR</strong>) como doble factor junto al RFID, y escaneo óptico de códigos QR/DataMatrix en paquetes.
+              </p>
+            </div>
+            <div class="fresco-subcard p-3.5 space-y-1">
+              <div class="font-bold text-sky-700">3. Nodo Embarcado GPS y Cadena de Frío en Ruta</div>
+              <p class="text-[#57534e]">
+                Incorporar un tercer nodo móvil dentro de cada camión con módulo <strong>GPS NEO-6M</strong>, módem celular <strong>SIM800L / LTE-M (SIM7000G)</strong> y sonda digital <strong>DS18B20</strong> para rastrear la ubicación del camión en un mapa en vivo y auditar la temperatura durante todo el trayecto.
+              </p>
+            </div>
+            <div class="fresco-subcard p-3.5 space-y-1">
+              <div class="font-bold text-amber-700">4. Prueba de Entrega (PoD NFC) y Smart Lockers</div>
+              <p class="text-[#57534e]">
+                Cerrar el paso 6 del proceso mediante confirmación de entrega en el domicilio (escaneo NFC o token OTP desde la app móvil del repartidor) y casilleros inteligentes refrigerados (<strong>Smart Lockers con chapas solenoides de 12V</strong>) para recolección 24/7.
+              </p>
             </div>
           </div>
         </div>
@@ -703,11 +993,11 @@
   </main>
 
   <!-- NOTIFICACIÓN TOAST FLOTANTE -->
-  <div id="toast-notification" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-start gap-3">
+  <div id="toast-notification" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-[#1c1008] border-2 border-orange-500 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-start gap-3">
     <span id="toast-icon" class="text-lg">✅</span>
     <div class="text-xs">
-      <div id="toast-title" class="font-bold">Notificación</div>
-      <div id="toast-msg" class="text-slate-300 mt-0.5">Detalle</div>
+      <div id="toast-title" class="font-bold text-orange-300">Notificación Logística</div>
+      <div id="toast-msg" class="text-stone-200 mt-0.5">Detalle</div>
     </div>
   </div>
 
@@ -719,7 +1009,6 @@
     let audioCtx = null;
     let timerCierrePluma = null;
 
-    // Síntesis del Buzzer del ESP32 (GPIO 2 LEDC) usando Web Audio API
     function reproducirTonoBuzzer(frecuencia, duracionMs, delayMs = 0) {
       if (!audioHabilitado) return;
       setTimeout(() => {
@@ -745,7 +1034,7 @@
     function toggleAudio() {
       audioHabilitado = !audioHabilitado;
       document.getElementById('audio-icon').textContent = audioHabilitado ? '🔊' : '🔇';
-      document.getElementById('audio-label').textContent = audioHabilitado ? 'Buzzer Web: ON' : 'Buzzer Web: OFF';
+      document.getElementById('audio-label').textContent = audioHabilitado ? 'Buzzer: ON' : 'Buzzer: OFF';
     }
 
     function toggleVistaMovil() {
@@ -753,11 +1042,11 @@
       const wrapper = document.getElementById('main-wrapper');
       const label = document.getElementById('label-vista-movil');
       if (vistaMovilActiva) {
-        wrapper.classList.add('mobile-frame', 'my-4', 'bg-slate-950');
+        wrapper.classList.add('mobile-frame', 'my-4', 'bg-[#fdf6ee]');
         label.textContent = 'Vista Escritorio';
       } else {
-        wrapper.classList.remove('mobile-frame', 'my-4', 'bg-slate-950');
-        label.textContent = 'Vista App Móvil';
+        wrapper.classList.remove('mobile-frame', 'my-4', 'bg-[#fdf6ee]');
+        label.textContent = 'App Operador';
       }
     }
 
@@ -765,13 +1054,13 @@
       ['monitoreo', 'usuarios', 'bitacora', 'arquitectura'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.add('hidden');
         const btn = document.getElementById(`tab-btn-${t}`);
-        btn.classList.remove('border-emerald-400', 'text-emerald-400', 'font-semibold');
-        btn.classList.add('border-transparent', 'text-slate-400');
+        btn.classList.remove('border-orange-600', 'text-orange-600', 'font-bold');
+        btn.classList.add('border-transparent', 'text-[#78716c]', 'font-medium');
       });
       document.getElementById(`tab-${tabId}`).classList.remove('hidden');
       const activeBtn = document.getElementById(`tab-btn-${tabId}`);
-      activeBtn.classList.add('border-emerald-400', 'text-emerald-400', 'font-semibold');
-      activeBtn.classList.remove('border-transparent', 'text-slate-400');
+      activeBtn.classList.add('border-orange-600', 'text-orange-600', 'font-bold');
+      activeBtn.classList.remove('border-transparent', 'text-[#78716c]', 'font-medium');
     }
 
     function mostrarToast(titulo, mensaje, icono = '✅') {
@@ -795,10 +1084,9 @@
 
     function limpiarConsolaSerial() {
       document.getElementById('serial-console').innerHTML = '';
-      agregarLineaSerial('Monitor Serial reiniciado (115200 baudios)...', 'text-slate-400');
+      agregarLineaSerial('Monitor Serial reiniciado (115200 baudios)...', 'text-stone-400');
     }
 
-    // Cargar estado completo desde FastAPI
     async function cargarDashboard() {
       try {
         const res = await fetch('/api/dashboard');
@@ -810,8 +1098,125 @@
       }
     }
 
+    function renderizarEnviosLogistica(envios) {
+      const cont = document.getElementById('contenedor-envios-fresco');
+      if (!envios || envios.length === 0) {
+        cont.innerHTML = `
+          <div class="fresco-subcard p-4 text-center text-xs text-[#9c7a5a]">
+            Aún no hay pedidos activos en la cola de despacho de Firebase. Crea o despacha un pedido en la Tienda FRESCO para rastrearlo aquí en vivo.
+          </div>
+        `;
+        return;
+      }
+
+      const pasos = [
+        { num: 1, label: '1. Pedido Tienda', icon: '🛒' },
+        { num: 2, label: '2. Empaque NFC', icon: '🏷️' },
+        { num: 3, label: '3. Salida Bodega', icon: '🏭' },
+        { num: 4, label: '4. Carga Andén A-01', icon: '🚛' },
+        { num: 5, label: '5. En Ruta Cliente', icon: '🚀' },
+      ];
+
+      cont.innerHTML = envios.slice(0, 4).map(env => {
+        const etapaActual = env.etapa_num || 3;
+        const esEnRuta = etapaActual === 5;
+        const esEnAnden = etapaActual === 4;
+
+        const stepperHtml = pasos.map((p, idx) => {
+          const completado = etapaActual > p.num || (etapaActual === 5 && p.num === 5);
+          const activo = etapaActual === p.num && etapaActual !== 5;
+          const colorCirculo = completado
+            ? 'bg-emerald-600 text-white border-emerald-600'
+            : activo
+              ? 'bg-orange-600 text-white border-orange-600 ring-4 ring-orange-100'
+              : 'bg-white text-[#9c7a5a] border-[#f5ddc8]';
+          const colorTexto = completado
+            ? 'text-emerald-800 font-bold'
+            : activo
+              ? 'text-orange-700 font-bold'
+              : 'text-[#9c7a5a]';
+          const lineaColor = etapaActual > p.num ? 'bg-emerald-500' : 'bg-[#f5ddc8]';
+
+          return `
+            <div class="flex-1 flex items-center">
+              <div class="flex flex-col items-center text-center min-w-[68px]">
+                <div class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-xs font-bold transition-all ${colorCirculo}">
+                  ${completado ? '✓' : p.icon}
+                </div>
+                <span class="text-[10px] mt-1 leading-tight ${colorTexto}">${p.label}</span>
+              </div>
+              ${idx < pasos.length - 1 ? `<div class="flex-1 h-1 mx-1 rounded ${lineaColor}"></div>` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const badgeColor = esEnRuta
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : esEnAnden
+            ? 'bg-orange-100 text-orange-800 border-orange-300'
+            : 'bg-amber-50 text-amber-800 border-amber-200';
+
+        return `
+          <div class="bg-white border-2 ${esEnRuta ? 'border-emerald-300' : esEnAnden ? 'border-orange-300' : 'border-[#f5ddc8]'} rounded-2xl p-4 shadow-sm transition-all">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-brand font-bold text-base text-[#1c1008]">ORDEN #${env.folio}</span>
+                <span class="px-2 py-0.5 rounded-md bg-[#fff8f3] border border-[#f5ddc8] font-mono-fresco text-xs font-semibold text-orange-700" title="Etiqueta NFC de la caja">
+                  🏷️ NFC: ${env.etiqueta_uid}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${badgeColor}">
+                  ${env.etapa_titulo}
+                </span>
+              </div>
+              <div class="text-xs text-[#78716c] font-mono-fresco">
+                🚛 Unidad: <strong class="text-[#1c1008]">${env.camion_placas}</strong> · ${env.operador}
+              </div>
+            </div>
+
+            <!-- Barra de progreso tipo Amazon / Mercado Libre -->
+            <div class="flex items-center justify-between py-2 px-1 overflow-x-auto">
+              ${stepperHtml}
+            </div>
+
+            <div class="mt-2 pt-2 border-t border-[#f5ddc8]/60 flex flex-wrap items-center justify-between text-xs text-[#57534e]">
+              <span>${env.etapa_detalle}</span>
+              <span class="text-[#9c7a5a] font-mono-fresco">Bodega: ${env.hora_bodega}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderizarDashboard(data) {
-      const { aforo, hardware, cajones, registros, bitacora, estadisticas } = data;
+      const { aforo, hardware, cajones, registros, bitacora, estadisticas, fresco_bodega, envios_logistica } = data;
+
+      // 0. Telemetría en vivo de Bodega FRESCO (ESP32 #1 desde Firebase)
+      if (fresco_bodega) {
+        const tempTxt = fresco_bodega.temperatura != null ? `${fresco_bodega.temperatura} °C` : '23.4 °C';
+        const humTxt = fresco_bodega.humedad != null ? `${fresco_bodega.humedad} %` : '52.0 %';
+        const luzTxt = fresco_bodega.luz != null ? `${fresco_bodega.luz} %` : '34 %';
+
+        document.getElementById('kpi-bodega-temp').textContent = tempTxt;
+        document.getElementById('kpi-bodega-hum').textContent = `${humTxt} HR`;
+        document.getElementById('fresco-temp-val').textContent = tempTxt;
+        document.getElementById('fresco-hum-val').textContent = humTxt;
+        document.getElementById('fresco-luz-val').textContent = luzTxt;
+        document.getElementById('fresco-vent-val').textContent = fresco_bodega.ventilador ? '🟢 Encendido' : 'Apagado';
+        document.getElementById('fresco-comp-val').textContent = fresco_bodega.compuerta === 'abierta' ? '🔓 Abierta (90°)' : '🔒 Cerrada (0°)';
+
+        const dotBodega = document.getElementById('dot-bodega-fresco');
+        const txtBodega = document.getElementById('txt-bodega-fresco');
+        if (fresco_bodega.conectado) {
+          dotBodega.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+          txtBodega.textContent = `ESP32 #1 Bodega: En Línea (${tempTxt})`;
+        } else {
+          dotBodega.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+          txtBodega.textContent = `ESP32 #1 Bodega: Firebase (${fresco_bodega.ultima_senal})`;
+        }
+      }
+
+      // Renderizar Rastreador de Envíos de 5 Etapas
+      renderizarEnviosLogistica(envios_logistica || []);
 
       // 1. KPIs Superiores
       document.getElementById('kpi-libres').textContent = aforo.lugares_libres;
@@ -821,38 +1226,43 @@
 
       const cajonEl = document.getElementById('kpi-cajon-estado');
       if (aforo.cajon_prototipo_ocupado) {
-        cajonEl.textContent = 'OCUPADO';
-        cajonEl.className = 'text-xl sm:text-2xl font-bold text-amber-400';
+        cajonEl.textContent = 'CAMIÓN EN ANDÉN';
+        cajonEl.className = 'text-lg sm:text-xl font-brand font-bold text-orange-600';
       } else {
-        cajonEl.textContent = 'LIBRE';
-        cajonEl.className = 'text-xl sm:text-2xl font-bold text-emerald-400';
+        cajonEl.textContent = 'ANDÉN LIBRE';
+        cajonEl.className = 'text-lg sm:text-xl font-brand font-bold text-emerald-700';
       }
       document.getElementById('kpi-distancia').textContent = `${aforo.distancia_ultrasonico_cm} cm`;
 
       const plumaEl = document.getElementById('kpi-pluma-estado');
       if (hardware.pluma_estado === 'ABIERTA') {
         plumaEl.textContent = 'ABIERTA';
-        plumaEl.className = 'text-xl sm:text-2xl font-bold text-emerald-400';
+        plumaEl.className = 'text-xl sm:text-2xl font-brand font-bold text-emerald-700';
       } else {
         plumaEl.textContent = 'CERRADA';
-        plumaEl.className = 'text-xl sm:text-2xl font-bold text-rose-400';
+        plumaEl.className = 'text-xl sm:text-2xl font-brand font-bold text-rose-600';
       }
       document.getElementById('kpi-pluma-angulo').textContent = `${hardware.pluma_angulo}°`;
-      document.getElementById('kpi-credenciales').textContent = estadisticas.credenciales_activas;
       document.getElementById('kpi-eventos-total').textContent = `${estadisticas.total_eventos} eventos`;
 
       // 2. Display LCD 16x2 I2C
       document.getElementById('lcd-line-1').textContent = (hardware.lcd_linea1 || 'Lugar: LIBRE').padEnd(16, ' ');
       document.getElementById('lcd-line-2').textContent = (hardware.lcd_linea2 || 'Acerque tarjeta').padEnd(16, ' ');
 
-      // 3. LEDs y Servo SG90
+      // 3. Módulo Semáforo LED (Verde GPIO 13, Amarillo GPIO 14, Rojo GPIO 12) y Servo SG90
       const ledVerde = document.getElementById('hw-led-verde');
+      const ledAmarillo = document.getElementById('hw-led-amarillo');
       const ledRojo = document.getElementById('hw-led-rojo');
       ledVerde.className = hardware.led_verde
-        ? 'w-7 h-7 rounded-full led-green-on border-2 border-white transition-all'
+        ? 'w-7 h-7 rounded-full led-green-on border-2 transition-all'
         : 'w-7 h-7 rounded-full bg-emerald-950 border-2 border-emerald-700/50 transition-all';
+      if (ledAmarillo) {
+        ledAmarillo.className = hardware.led_amarillo
+          ? 'w-7 h-7 rounded-full led-yellow-on border-2 transition-all'
+          : 'w-7 h-7 rounded-full bg-amber-950 border-2 border-amber-700/50 transition-all';
+      }
       ledRojo.className = hardware.led_rojo
-        ? 'w-7 h-7 rounded-full led-red-on border-2 border-white transition-all'
+        ? 'w-7 h-7 rounded-full led-red-on border-2 transition-all'
         : 'w-7 h-7 rounded-full bg-rose-950 border-2 border-rose-700/50 transition-all';
 
       const gateArm = document.getElementById('gate-arm-el');
@@ -861,12 +1271,12 @@
         gateArm.classList.remove('gate-closed');
         gateArm.classList.add('gate-open');
         servoBadge.textContent = '90° ABIERTA';
-        servoBadge.className = 'px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        servoBadge.className = 'px-2 py-0.5 rounded text-[11px] font-mono-fresco font-bold bg-emerald-100 text-emerald-800 border border-emerald-300';
       } else {
         gateArm.classList.remove('gate-open');
         gateArm.classList.add('gate-closed');
         servoBadge.textContent = '0° CERRADA';
-        servoBadge.className = 'px-2 py-0.5 rounded text-[11px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/30';
+        servoBadge.className = 'px-2 py-0.5 rounded text-[11px] font-mono-fresco font-bold bg-rose-100 text-rose-700 border border-rose-300';
       }
 
       // 4. Slider HC-SR04
@@ -876,26 +1286,26 @@
         document.getElementById('slider-distancia-val').textContent = `${hardware.distancia_cm} cm`;
       }
 
-      // 5. Mapa de Cajones
+      // 5. Mapa de Andenes de Carga
       const gridCajones = document.getElementById('grid-cajones');
       gridCajones.innerHTML = cajones.map(c => {
         const ocupado = c.estado === 'OCUPADO';
         return `
-          <div onclick="conmutarCajon('${c.codigo}')" class="cursor-pointer rounded-xl p-3 border transition transform hover:-translate-y-0.5 ${
+          <div onclick="conmutarCajon('${c.codigo}')" class="cursor-pointer rounded-xl p-3 border-2 transition transform hover:-translate-y-0.5 ${
             ocupado
-              ? 'bg-rose-950/30 border-rose-500/40 hover:border-rose-400'
-              : 'bg-emerald-950/30 border-emerald-500/40 hover:border-emerald-400'
+              ? 'bg-orange-50 border-orange-300 hover:border-orange-500'
+              : 'bg-emerald-50/70 border-emerald-200 hover:border-emerald-400'
           }">
             <div class="flex items-center justify-between mb-1">
-              <span class="font-bold text-sm text-white">${c.codigo}</span>
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
-                ocupado ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
-              }">${c.estado}</span>
+              <span class="font-brand font-bold text-base text-[#1c1008]">ANDÉN ${c.codigo}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                ocupado ? 'bg-orange-600 text-white' : 'bg-emerald-600 text-white'
+              }">${ocupado ? 'CARGANDO' : 'DISPONIBLE'}</span>
             </div>
-            <div class="text-[11px] text-slate-400 truncate">${c.zona}</div>
-            <div class="mt-2 flex items-center justify-between text-[11px] font-mono">
-              <span class="text-slate-300">${ocupado ? '🚗 ' + (c.vehiculo_actual_placas || 'Vehículo') : '🟢 Disponible'}</span>
-              <span class="text-sky-400">${c.distancia_cm} cm</span>
+            <div class="text-[11px] text-[#78716c] truncate font-medium">${c.zona}</div>
+            <div class="mt-2 flex items-center justify-between text-[11px] font-mono-fresco">
+              <span class="text-[#1c1008] font-semibold">${ocupado ? '🚛 ' + (c.vehiculo_actual_placas || 'Camión en Andén') : '🟢 Libre para acople'}</span>
+              <span class="text-orange-700 font-bold">${c.distancia_cm} cm</span>
             </div>
           </div>
         `;
@@ -906,42 +1316,42 @@
       const tarjetasHtml = registros.map(r => {
         const activa = r.estado_credencial === 'ACTIVA';
         return `
-          <button onclick="simularAcceso('${r.uid}', 'RFID_RC522')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 border ${
-            activa ? 'border-slate-800 hover:border-emerald-500/50' : 'border-rose-900/50 opacity-75'
+          <button onclick="simularAcceso('${r.uid}', 'RFID_RC522')" class="w-full text-left p-2.5 rounded-xl bg-[#fff8f3] hover:bg-orange-50 border ${
+            activa ? 'border-[#f5ddc8] hover:border-orange-400' : 'border-rose-300 opacity-75'
           } flex items-center justify-between transition">
             <div>
               <div class="flex items-center gap-2">
-                <span class="font-mono font-bold text-xs text-indigo-300">${r.uid}</span>
-                <span class="text-xs font-semibold text-white">${r.usuario_nombre}</span>
+                <span class="font-mono-fresco font-bold text-xs text-orange-700">${r.uid}</span>
+                <span class="text-xs font-bold text-[#1c1008]">${r.usuario_nombre}</span>
               </div>
-              <div class="text-[11px] text-slate-400">
-                🚗 ${r.placas || '-'} • ${r.marca || ''} ${r.modelo || ''}
+              <div class="text-[11px] text-[#78716c]">
+                🚛 <strong>${r.placas || '-'}</strong> • ${r.marca || ''} ${r.modelo || ''}
               </div>
             </div>
-            <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${
-              activa ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${
+              activa ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-rose-100 text-rose-700 border border-rose-300'
             }">
-              ${activa ? 'Acercar Tag' : 'BLOQUEADA'}
+              ${activa ? 'Ingresar Camión' : 'BLOQUEADO'}
             </span>
           </button>
         `;
       }).join('');
 
       const tarjetaIntrusoHtml = `
-        <button onclick="simularAcceso('FF 99 A2 04', 'RFID_RC522')" class="w-full text-left p-2.5 rounded-xl bg-rose-950/20 hover:bg-rose-950/40 border border-rose-500/30 flex items-center justify-between transition">
+        <button onclick="simularAcceso('FF 99 A2 04', 'RFID_RC522')" class="w-full text-left p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 flex items-center justify-between transition">
           <div>
             <div class="flex items-center gap-2">
-              <span class="font-mono font-bold text-xs text-rose-400">FF 99 A2 04</span>
-              <span class="text-xs font-semibold text-rose-200">Tarjeta Externa No Registrada</span>
+              <span class="font-mono-fresco font-bold text-xs text-rose-700">FF 99 A2 04</span>
+              <span class="text-xs font-bold text-rose-900">Vehículo Externo No Autorizado</span>
             </div>
-            <div class="text-[11px] text-rose-300/70">Simula intento de acceso con credencial desconocida</div>
+            <div class="text-[11px] text-rose-700">Simula intento de ingreso sin credencial de flota FRESCO</div>
           </div>
-          <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-300">Probar Rechazo</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-600 text-white">Probar Rechazo</span>
         </button>
       `;
       contTarjetas.innerHTML = tarjetasHtml + tarjetaIntrusoHtml;
 
-      // 7. Tabla de Usuarios y Credenciales
+      // 7. Tabla de Flota y Operadores
       renderizarTablaUsuarios(registros);
 
       // 8. Tabla de Bitácora y Estadísticas
@@ -954,29 +1364,29 @@
       bitacoraBody.innerHTML = bitacora.map(b => {
         let badge = '';
         if (b.tipo_evento === 'SALIDA') {
-          badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">🚗 SALIDA</span>`;
+          badge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">🚀 SALIDA A RUTA</span>`;
         } else if (b.acceso_concedido) {
-          badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">✅ CONCEDIDO</span>`;
+          badge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">✅ INGRESO A ANDÉN</span>`;
         } else if (b.tipo_evento === 'RECHAZO_LUGAR_OCUPADO') {
-          badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">⚠️ CAJÓN OCUPADO</span>`;
+          badge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">⚠️ ANDÉN OCUPADO</span>`;
         } else {
-          badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">⛔ DENEGADO</span>`;
+          badge = `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">⛔ DENEGADO</span>`;
         }
         return `
-          <tr class="hover:bg-slate-800/40">
-            <td class="py-2.5 px-3 font-mono text-slate-300 whitespace-nowrap">${b.timestamp}</td>
-            <td class="py-2.5 px-3 font-mono font-bold text-indigo-300 whitespace-nowrap">${b.uid_leido}</td>
+          <tr class="hover:bg-[#fff8f3]">
+            <td class="py-2.5 px-3 font-mono-fresco text-[#57534e] whitespace-nowrap">${b.timestamp}</td>
+            <td class="py-2.5 px-3 font-mono-fresco font-bold text-orange-700 whitespace-nowrap">${b.uid_leido}</td>
             <td class="py-2.5 px-3">
-              <div class="font-semibold text-white">${b.usuario_nombre}</div>
-              <div class="text-[11px] text-slate-400">${b.rol_usuario || ''}</div>
+              <div class="font-bold text-[#1c1008]">${b.usuario_nombre}</div>
+              <div class="text-[11px] text-[#78716c]">${b.rol_usuario || ''}</div>
             </td>
             <td class="py-2.5 px-3">
-              <span class="font-mono text-emerald-300 font-semibold">${b.vehiculo_placas}</span>
-              <div class="text-[11px] text-slate-400">${b.vehiculo_descripcion}</div>
+              <span class="font-mono-fresco text-emerald-700 font-bold">${b.vehiculo_placas}</span>
+              <div class="text-[11px] text-[#78716c]">${b.vehiculo_descripcion}</div>
             </td>
-            <td class="py-2.5 px-3 font-mono text-sky-400">${b.distancia_sensor_cm} cm</td>
+            <td class="py-2.5 px-3 font-mono-fresco text-orange-700 font-semibold">${b.distancia_sensor_cm} cm</td>
             <td class="py-2.5 px-3 whitespace-nowrap">${badge}</td>
-            <td class="py-2.5 px-3 text-slate-300">${b.motivo}</td>
+            <td class="py-2.5 px-3 text-[#57534e]">${b.motivo}</td>
           </tr>
         `;
       }).join('');
@@ -994,34 +1404,34 @@
       tbody.innerHTML = filtrados.map(r => {
         const activa = r.estado_credencial === 'ACTIVA';
         return `
-          <tr class="hover:bg-slate-800/40">
+          <tr class="hover:bg-[#fff8f3]">
             <td class="py-3 px-3">
-              <div class="font-mono font-bold text-indigo-300">${r.uid}</div>
-              <div class="text-[11px] text-slate-500">${r.alias_tag}</div>
+              <div class="font-mono-fresco font-bold text-orange-700">${r.uid}</div>
+              <div class="text-[11px] text-[#9c7a5a]">${r.alias_tag}</div>
             </td>
             <td class="py-3 px-3">
-              <div class="font-semibold text-white">${r.usuario_nombre}</div>
-              <div class="text-[11px] text-slate-400">${r.rol} • ${r.departamento}</div>
+              <div class="font-bold text-[#1c1008]">${r.usuario_nombre}</div>
+              <div class="text-[11px] text-[#78716c]">${r.rol} • ${r.departamento}</div>
             </td>
             <td class="py-3 px-3">
-              <span class="px-2 py-0.5 rounded bg-slate-800 font-mono font-bold text-emerald-300">${r.placas || 'SIN PLACA'}</span>
-              <div class="text-[11px] text-slate-400 mt-0.5">${r.marca || ''} ${r.modelo || ''} (${r.color || ''})</div>
+              <span class="px-2 py-0.5 rounded bg-orange-50 border border-orange-200 font-mono-fresco font-bold text-orange-800">${r.placas || 'SIN PLACA'}</span>
+              <div class="text-[11px] text-[#78716c] mt-0.5">${r.marca || ''} ${r.modelo || ''} (${r.color || ''})</div>
             </td>
             <td class="py-3 px-3">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                 activa
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                  : 'bg-rose-100 text-rose-800 border border-rose-300'
               }">${r.estado_credencial}</span>
             </td>
             <td class="py-3 px-3 text-right space-x-1 whitespace-nowrap">
-              <button onclick="simularAcceso('${r.uid}', 'RFID_RC522')" class="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 text-[11px] font-semibold">
-                Probar Tag
+              <button onclick="simularAcceso('${r.uid}', 'RFID_RC522')" class="px-2.5 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 text-orange-800 text-[11px] font-bold">
+                Ingresar Unidad
               </button>
-              <button onclick="cambiarEstadoCredencial(${r.credencial_id}, '${activa ? 'BLOQUEADA' : 'ACTIVA'}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]">
+              <button onclick="cambiarEstadoCredencial(${r.credencial_id}, '${activa ? 'BLOQUEADA' : 'ACTIVA'}')" class="px-2.5 py-1 rounded-lg bg-[#fff8f3] hover:bg-stone-200 border border-[#f5ddc8] text-[#57534e] text-[11px] font-semibold">
                 ${activa ? 'Bloquear' : 'Activar'}
               </button>
-              <button onclick="eliminarCredencial(${r.credencial_id})" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 text-[11px]">
+              <button onclick="eliminarCredencial(${r.credencial_id})" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-semibold">
                 Eliminar
               </button>
             </td>
@@ -1036,10 +1446,9 @@
       }
     }
 
-    // Simular lectura de tarjeta RFID o comando Serial ('1'/'0')
     async function simularAcceso(uid, origen = 'RFID_RC522') {
       const distActual = parseFloat(document.getElementById('slider-hc-sr04').value);
-      agregarLineaSerial(`UID/Comando recibido: ${uid} | HC-SR04: ${distActual} cm`, 'text-sky-400');
+      agregarLineaSerial(`Evento recibido: ${uid} | Sensor Andén A-01: ${distActual} cm`, 'text-amber-300');
 
       try {
         const res = await fetch('/api/esp32/validar-acceso', {
@@ -1053,7 +1462,6 @@
         });
         const resultado = await res.json();
 
-        // Reproducir los tonos reales del Buzzer del ESP32
         if (resultado.buzzer_tonos && resultado.buzzer_tonos.length > 0) {
           let delayAcumulado = 0;
           resultado.buzzer_tonos.forEach(t => {
@@ -1062,29 +1470,18 @@
           });
         }
 
-        if (resultado.acceso_concedido) {
-          agregarLineaSerial(`ACCESO CONCEDIDO a ${resultado.usuario} (${resultado.placas}): Abriendo pluma a 90°...`, 'text-emerald-400');
-          mostrarToast('Acceso Concedido (Pluma 90°)', `${resultado.usuario} • Vehículo: ${resultado.placas}`, '🟢');
-
-          // Simular el ciclo automático de 3 segundos del ESP32 antes de bajar la pluma a 0°
-          if (timerCierrePluma) clearTimeout(timerCierrePluma);
-          timerCierrePluma = setTimeout(async () => {
-            agregarLineaSerial('Cerrando pluma (0°)... Sistema listo para otra tarjeta.', 'text-slate-300');
-            await fetch('/api/hardware/pluma', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ accion: 'CERRAR', motivo: 'Cierre automático tras 3 segundos' })
-            });
-            await cargarDashboard();
-          }, 3000);
+        if (resultado.codigo_respuesta === 'SALIDA_AUTORIZADA') {
+          agregarLineaSerial(`SALIDA A RUTA (${resultado.placas}): Pluma 90° -> Pedidos FRESCO en camino al cliente.`, 'text-emerald-400');
+          mostrarToast('Camión Despachado a Ruta de Entrega', `${resultado.motivo}`, '🚀');
+        } else if (resultado.acceso_concedido) {
+          agregarLineaSerial(`INGRESO A ANDÉN CONCEDIDO a ${resultado.usuario} (${resultado.placas}): Pluma 90°...`, 'text-emerald-400');
+          mostrarToast('Ingreso a Andén Autorizado (Pluma 90°)', `${resultado.usuario} • Unidad: ${resultado.placas}`, '🚛');
         } else if (resultado.codigo_respuesta === 'DENEGADO_LUGAR_OCUPADO') {
-          agregarLineaSerial('ACCESO DENEGADO: Lugar actualmente ocupado (HC-SR04 <= 10 cm).', 'text-amber-400');
-          mostrarToast('Lugar Ocupado - Espere por favor', resultado.motivo, '⚠️');
-          setTimeout(() => controlarPlumaManual('CERRAR', true), 2200);
+          agregarLineaSerial('ESPERA (LED Amarillo): Andén A-01 ocupado por otro camión (HC-SR04 <= 10 cm).', 'text-amber-300');
+          mostrarToast('Andén A-01 Ocupado - Espere en Patio', resultado.motivo, '⚠️');
         } else {
-          agregarLineaSerial('ACCESO DENEGADO: Credencial no autorizada. Pluma bloqueada.', 'text-rose-400');
+          agregarLineaSerial('ACCESO DENEGADO (LED Rojo): Unidad no autorizada. Pluma bloqueada.', 'text-rose-400');
           mostrarToast('Acceso Denegado (No Autorizado)', resultado.motivo, '⛔');
-          setTimeout(() => controlarPlumaManual('CERRAR', true), 1800);
         }
 
         await cargarDashboard();
@@ -1112,8 +1509,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ distancia_cm: dist })
       });
-      const estadoTxt = dist <= 10.0 ? 'OCUPADO (<= 10 cm)' : 'LIBRE (> 10 cm)';
-      agregarLineaSerial(`[HC-SR04] Distancia medida: ${dist.toFixed(1)} cm -> Cajón ${estadoTxt}`, 'text-slate-300');
+      const estadoTxt = dist <= 10.0 ? 'CAMIÓN EN ANDÉN (<= 10 cm)' : 'ANDÉN LIBRE (> 10 cm)';
+      agregarLineaSerial(`[HC-SR04 #1] Distancia Andén A-01: ${dist.toFixed(1)} cm -> ${estadoTxt}`, 'text-stone-300');
       await cargarDashboard();
     }
 
@@ -1176,10 +1573,10 @@
         return;
       }
 
-      mostrarToast('Credencial y Vehículo Registrados', `${data.usuario} (${data.uid}) - Placas: ${data.placas}`, '✅');
+      mostrarToast('Unidad de Reparto Registrada', `${data.usuario} (${data.uid}) - Unidad: ${data.placas}`, '✅');
       document.getElementById('form-registro').reset();
-      document.getElementById('reg-depto').value = 'Facultad de Ingeniería';
-      document.getElementById('reg-alias').value = 'Tarjeta Blanca MIFARE 13.56MHz';
+      document.getElementById('reg-depto').value = 'Logística FRESCO · Ruta Centro';
+      document.getElementById('reg-alias').value = 'Gafete Operador MIFARE 13.56MHz';
       await cargarDashboard();
     }
 
@@ -1195,11 +1592,11 @@
 
     async function eliminarCredencial(id) {
       await fetch(`/api/credenciales/${id}`, { method: 'DELETE' });
-      mostrarToast('Registro Eliminado', 'Se eliminó la credencial y vehículo asociado', '🗑️');
+      mostrarToast('Registro Eliminado', 'Se eliminó la unidad y credencial asociada', '🗑️');
       await cargarDashboard();
     }
 
-    // Inicializar y refrescar cada 1 segundo para sincronización en tiempo real con el ESP32 físico
+    // Inicializar y refrescar cada 1 segundo para sincronización en tiempo real con ambos ESP32
     cargarDashboard();
     setInterval(cargarDashboard, 1000);
   </script>

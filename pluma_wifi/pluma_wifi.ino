@@ -8,8 +8,8 @@
 // =====================================================
 // CONFIGURACIÓN WI-FI Y SERVIDOR API REST (FASTAPI)
 // =====================================================
-const char* WIFI_SSID     = "iPhone de Carlos";
-const char* WIFI_PASSWORD = "12345678";
+const char* WIFI_SSID     = "INFINITUM312D";
+const char* WIFI_PASSWORD = "gs4bUExWRq";
 
 // Dirección IP de la PC y puerto 8085 (exclusivo para el Sistema de Estacionamiento):
 // - En Zona con cobertura móvil de tu Laptop (Windows): http://192.168.137.1:8085
@@ -39,14 +39,18 @@ const char* API_BASE_URL  = "http://192.168.137.1:8085";
 #define DISTANCIA_UMBRAL_CM  10
 
 // =====================================================
-// PINES INDICADORES Y SERVO SG90
+// PINES MÓDULO SEMÁFORO LED, BUZZER Y SERVO SG90
 // =====================================================
-#define LED_ROJO    12  // GPIO 12 -> LED rojo
-#define LED_VERDE   13  // GPIO 13 -> LED verde
-#define BUZZER_PIN  2   // GPIO 2  -> Buzzer LEDC
-#define SERVO_PIN   4   // GPIO 4  -> Señal Servo SG90 (6V externo con GND común)
+#define LED_ROJO      12  // GPIO 12 (D12) -> Pin 'R' del semáforo (Rojo: Acceso denegado)
+#define LED_VERDE     13  // GPIO 13 (D13) -> Pin 'G' del semáforo (Verde: Pase / Pluma abierta)
+#define LED_AMARILLO  14  // GPIO 14 (D14) -> Pin 'Y' del semáforo (Amarillo: Precaución cierre / Lugar ocupado)
+#define BUZZER_PIN    2   // GPIO 2  (D2)  -> Buzzer LEDC
+#define SERVO_PIN     15  // GPIO 15 (D15) -> Señal Servo SG90 (con respaldo paralelo en GPIO 4)
+#define SERVO_PIN_AUX 4   // GPIO 4  (D4)  -> Pin auxiliar en paralelo
 
-// I2C (Display LCD 16x2): SDA -> GPIO 21, SCL -> GPIO 22
+// I2C (Display LCD 16x2): Movido al lado derecho amplio del ESP32 -> D26 (GPIO 26) y D25 (GPIO 25)
+#define LCD_SDA_PIN   26  // GPIO 26 (D26) -> SDA de la pantalla LCD
+#define LCD_SCL_PIN   25  // GPIO 25 (D25) -> SCL de la pantalla LCD
 
 #define BUZZER_FRECUENCIA   1000
 #define BUZZER_RESOLUCION   8
@@ -66,7 +70,7 @@ LiquidCrystal_I2C lcd(0x27, 16, 2);
 byte UIDS_AUTORIZADOS[][4] = {
   {0x6C, 0xD3, 0xF5, 0x37}, // Llavero azul nuevo RC522
   {0x83, 0xCF, 0x7A, 0x28}, // Tarjeta blanca MIFARE
-  {0x7A, 0x51, 0x11, 0x11},
+  {0xE1, 0x91, 0xE9, 0xBE},
   {0xA3, 0x6C, 0x9F, 0x14},
   {0x09, 0xB8, 0x95, 0x80}
 };
@@ -82,6 +86,7 @@ unsigned long ultimoReporteTelemetria = 0;
 // Prototipos
 bool tarjetaAutorizadaLocal(const byte *uidLeido, byte uidSize);
 String uidToHexString(const byte *uid, byte uidSize);
+String obtenerUrlServidor();
 int validarAccesoRemoto(const String &uidHex, long distCajonCm, long distSalidaCm, const String &origen);
 void enviarTelemetriaRest(long distCajonCm, long distSalidaCm);
 void procesarDecisionAcceso(bool credencialValida);
@@ -102,8 +107,23 @@ void setup() {
   Serial.begin(115200);
   delay(800);
 
-  // 1. Inicializar LCD I2C
-  Wire.begin(21, 22);
+  // 1. Inicializar LCD I2C en los nuevos pines D26 (GPIO 26) y D25 (GPIO 25)
+  // Autodetecta automáticamente tanto (SDA=26, SCL=25) como (SDA=25, SCL=26)
+  Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
+  Wire.beginTransmission(0x27);
+  if (Wire.endTransmission() != 0) {
+    Serial.println(F("[LCD] Probando pines invertidos SDA=25, SCL=26..."));
+    Wire.end();
+    Wire.begin(LCD_SCL_PIN, LCD_SDA_PIN);
+    Wire.beginTransmission(0x27);
+    if (Wire.endTransmission() == 0) {
+      Serial.println(F("[LCD] Pantalla 0x27 detectada en SDA=25, SCL=26."));
+    } else {
+      Serial.println(F("[LCD] No detectada en D25/D26. Verifica VCC, GND, D26 y D25."));
+    }
+  } else {
+    Serial.println(F("[LCD] Pantalla 0x27 detectada correctamente en SDA=26 (D26), SCL=25 (D25)."));
+  }
   lcd.init();
   lcd.backlight();
   lcd.clear();
@@ -112,24 +132,33 @@ void setup() {
 
   // 2. Configurar Pines
   pinMode(LED_ROJO, OUTPUT);
+  pinMode(LED_AMARILLO, OUTPUT);
   pinMode(LED_VERDE, OUTPUT);
   pinMode(SERVO_PIN, OUTPUT);
+  pinMode(SERVO_PIN_AUX, OUTPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(TRIG_SALIDA_PIN, OUTPUT);
   pinMode(ECHO_SALIDA_PIN, INPUT);
 
   digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_VERDE, LOW);
   digitalWrite(SERVO_PIN, LOW);
+  digitalWrite(SERVO_PIN_AUX, LOW);
   digitalWrite(TRIG_PIN, LOW);
   digitalWrite(TRIG_SALIDA_PIN, LOW);
+
+  // Autoprueba visual del Módulo Semáforo LED al encender (R -> Y -> G)
+  digitalWrite(LED_ROJO, HIGH);     delay(150); digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, HIGH); delay(150); digitalWrite(LED_AMARILLO, LOW);
+  digitalWrite(LED_VERDE, HIGH);    delay(150); digitalWrite(LED_VERDE, LOW);
 
   // 3. Buzzer (LEDC ESP32 Core 3.x)
   ledcAttach(BUZZER_PIN, BUZZER_FRECUENCIA, BUZZER_RESOLUCION);
   ledcWriteTone(BUZZER_PIN, 0);
 
-  // 4. Ubicar pluma en reposo (cerrada a 0°)
+  // 4. Ubicar pluma en reposo (cerrada a 0° en GPIO 15)
   posicionarServo(ANGULO_CERRADO, 400);
 
   // 5. Iniciar bus VSPI y lector RFID RC522 (3.3V)
@@ -144,7 +173,7 @@ void setup() {
   Serial.print(F("[RFID] Chip RC522 detectado -> VersionReg = 0x"));
   Serial.println(versionRC522, HEX);
 
-  // 6. Conexión Wi-Fi no bloqueante (hasta 10s para Hotspot de iPhone; si no, opera con caché local)
+  // 6. Conexión Wi-Fi no bloqueante (hasta 10s; si no, opera con caché local y USB Serial)
   lcd.setCursor(0, 1);
   lcd.print("Conectando WiFi");
   WiFi.mode(WIFI_STA);
@@ -158,7 +187,9 @@ void setup() {
 
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print(F("[WIFI] Conectado. IP ESP32: "));
-    Serial.println(WiFi.localIP());
+    Serial.print(WiFi.localIP());
+    Serial.print(F(" -> Servidor API: "));
+    Serial.println(obtenerUrlServidor());
   } else {
     Serial.println(F("[WIFI] Sin conexion. Operando con cache local y respaldo Serial."));
   }
@@ -166,6 +197,8 @@ void setup() {
   Serial.println(F("===================================================="));
   Serial.println(F(" SISTEMA INTELIGENTE DE ESTACIONAMIENTO ESP32"));
   Serial.println(F(" - Lector RC522 (VSPI 3.3V) o Serial ('1'=SI, '0'=NO)"));
+  Serial.println(F(" - Servo SG90 en GPIO 15 (D15)"));
+  Serial.println(F(" - Semaforo LED: R=D12, Y=D14, G=D13"));
   Serial.println(F(" - Sensor Cajon HC-SR04  (Trig:32, Echo:35, <=10cm)"));
   Serial.println(F(" - Sensor Salida HC-SR04 (Trig:33, Echo:34, <=10cm)"));
   Serial.println(F("===================================================="));
@@ -295,14 +328,21 @@ void procesarDecisionAcceso(bool credencialValida) {
 }
 
 void accesoDenegadoPorLugarOcupado() {
-  Serial.println(F("ACCESO DENEGADO: Lugar actualmente ocupado."));
+  Serial.println(F("ACCESO DENEGADO: Lugar actualmente ocupado (LED Amarillo activo)."));
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("Lugar Ocupado");
   lcd.setCursor(0, 1);
   lcd.print("Espere por favor");
+
+  digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_AMARILLO, HIGH);
+
   sonarBuzzer(500, 600);
   delay(2000);
+
+  digitalWrite(LED_AMARILLO, LOW);
   actualizarPantallaInicio();
 }
 
@@ -316,6 +356,7 @@ void accesoConcedido() {
   lcd.print("Adelante");
 
   digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_VERDE, HIGH);
 
   sonarBuzzer(1400, 120);
@@ -326,15 +367,19 @@ void accesoConcedido() {
   posicionarServo(ANGULO_ABIERTO, 800);
   delay(3000);
 
-  Serial.println(F("Cerrando pluma a 0 grados..."));
-  posicionarServo(ANGULO_CERRADO, 800);
+  // Fase de precaución / cierre: apaga Verde, enciende Amarillo ("Hasta luego.")
+  Serial.println(F("Precaucion (LED Amarillo): Cerrando pluma a 0 grados..."));
   digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_AMARILLO, HIGH);
 
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("Hasta luego.");
-  delay(2000);
 
+  posicionarServo(ANGULO_CERRADO, 800);
+  delay(1500);
+
+  digitalWrite(LED_AMARILLO, LOW);
   actualizarPantallaInicio();
   Serial.println(F("Sistema listo para otra tarjeta."));
 }
@@ -349,6 +394,7 @@ void salidaVehiculo() {
   lcd.print("Hasta luego");
 
   digitalWrite(LED_ROJO, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_VERDE, HIGH);
 
   sonarBuzzer(1600, 120);
@@ -367,9 +413,13 @@ void salidaVehiculo() {
     delay(200);
   }
 
-  Serial.println(F("Cerrando pluma tras salida a 0 grados..."));
-  posicionarServo(ANGULO_CERRADO, 800);
+  // Fase de precaución al bajar la pluma tras salida: LED Amarillo encendido
+  Serial.println(F("Precaucion (LED Amarillo): Cerrando pluma tras salida a 0 grados..."));
   digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_AMARILLO, HIGH);
+  posicionarServo(ANGULO_CERRADO, 800);
+  delay(800);
+  digitalWrite(LED_AMARILLO, LOW);
 
   // Actualizar lectura del cajón tras la salida del vehículo
   ultimaDistanciaCm = medirDistanciaSensorCm(TRIG_PIN, ECHO_PIN);
@@ -380,7 +430,7 @@ void salidaVehiculo() {
 }
 
 void accesoDenegado() {
-  Serial.println(F("ACCESO DENEGADO: Pluma bloqueada."));
+  Serial.println(F("ACCESO DENEGADO: Pluma bloqueada (LED Rojo activo)."));
 
   lcd.clear();
   lcd.setCursor(0, 0);
@@ -391,6 +441,7 @@ void accesoDenegado() {
   posicionarServo(ANGULO_CERRADO, 200);
 
   digitalWrite(LED_VERDE, LOW);
+  digitalWrite(LED_AMARILLO, LOW);
   digitalWrite(LED_ROJO, HIGH);
 
   sonarBuzzer(400, 700);
@@ -404,10 +455,22 @@ void accesoDenegado() {
 // =====================================================
 // COMUNICACIÓN HTTP REST CON LA BASE DE DATOS
 // =====================================================
+String obtenerUrlServidor() {
+  String ipLocal = WiFi.localIP().toString();
+  if (ipLocal.startsWith("192.168.137.")) {
+    return "http://192.168.137.1:8085";
+  } else if (ipLocal.startsWith("172.20.10.")) {
+    return "http://172.20.10.5:8085";
+  } else if (ipLocal.startsWith("192.168.1.")) {
+    return "http://192.168.1.74:8085";
+  }
+  return String(API_BASE_URL);
+}
+
 int validarAccesoRemoto(const String &uidHex, long distCajonCm, long distSalidaCm, const String &origen) {
   HTTPClient http;
   http.setTimeout(2500);
-  String url = String(API_BASE_URL) + "/api/esp32/validar-acceso";
+  String url = obtenerUrlServidor() + "/api/esp32/validar-acceso";
   http.begin(url);
   http.addHeader("Content-Type", "application/json");
 
@@ -417,7 +480,6 @@ int validarAccesoRemoto(const String &uidHex, long distCajonCm, long distSalidaC
   if (httpCode == 200) {
     String respuesta = http.getString();
     http.end();
-    // Si la API respondió acceso_concedido:true o DENEGADO_LUGAR_OCUPADO (credencial sí era válida)
     if (respuesta.indexOf("\"acceso_concedido\":true") != -1 ||
         respuesta.indexOf("DENEGADO_LUGAR_OCUPADO") != -1) {
       return 1;
@@ -432,7 +494,7 @@ void enviarTelemetriaRest(long distCajonCm, long distSalidaCm) {
   if (WiFi.status() != WL_CONNECTED) return;
 
   HTTPClient http;
-  String url = String(API_BASE_URL) + "/api/esp32/telemetria";
+  String url = obtenerUrlServidor() + "/api/esp32/telemetria";
   http.begin(url);
   http.addHeader("Content-Type", "application/json");
 
@@ -508,8 +570,10 @@ void posicionarServo(int angulo, int duracionMs) {
 
   for (int i = 0; i < repeticiones; i++) {
     digitalWrite(SERVO_PIN, HIGH);
+    digitalWrite(SERVO_PIN_AUX, HIGH);
     delayMicroseconds(pulsoUs);
     digitalWrite(SERVO_PIN, LOW);
+    digitalWrite(SERVO_PIN_AUX, LOW);
     delayMicroseconds(20000 - pulsoUs);
   }
 }

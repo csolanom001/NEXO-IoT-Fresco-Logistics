@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ────────────────────────────────────────────
+    function isAuth()  { return request.auth != null; }
+    function isAdmin() {
+      return isAuth() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+    function isOwner(uid) { return isAuth() && request.auth.uid == uid; }
+    // Cuenta del ESP32: documento users/{uid} creado a mano con role "dispositivo"
+    function isDispositivo() {
+      return isAuth() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "dispositivo";
+    }
+
+    // ── Productos ──────────────────────────────────────────
+    match /productos/{id} {
+      allow read:  if isAuth();
+      allow write: if isAdmin();
+    }
+
+    // ── Productos bloqueados (solo admin) ──────────────────
+    match /productos_bloqueados/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ── Pedidos ────────────────────────────────────────────
+    match /pedidos/{id} {
+      allow read: if isAdmin() || (isAuth() && resource.data.clienteUid == request.auth.uid);
+      // El cliente solo puede crear pedidos a su propio nombre y en estado "pendiente"
+      allow create: if isAdmin() ||
+        (isAuth() &&
+         request.resource.data.clienteUid == request.auth.uid &&
+         request.resource.data.estado == "pendiente");
+      // - El cliente solo cancela su propio pedido mientras no tenga etiqueta.
+      // - El ESP32 solo pasa un pedido de "listo" a "despachado" al cruzar la compuerta.
+      allow update: if isAdmin() ||
+        (isAuth() &&
+         resource.data.clienteUid == request.auth.uid &&
+         resource.data.estado in ['pendiente', 'preparando'] &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
+         request.resource.data.estado == "cancelado") ||
+        (isDispositivo() &&
+         resource.data.estado == "listo" &&
+         request.resource.data.estado == "despachado" &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'despachadoEn']) &&
+         request.resource.data.despachadoEn == request.time);
+      allow delete: if isAdmin();
+    }
+
+    // ── Contador de folios (solo incrementos de 1 en 1) ────
+    match /contadores/{id} {
+      allow read: if isAuth();
+      allow write: if isAuth() &&
+        request.resource.data.keys().hasOnly(['ultimo']) &&
+        request.resource.data.ultimo is int &&
+        (resource == null || !('ultimo' in resource.data)
+          ? request.resource.data.ultimo == 1
+          : request.resource.data.ultimo == resource.data.ultimo + 1);
+    }
+
+    // ── Usuarios (colección "users") ───────────────────────
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      // El usuario no puede auto-asignarse rol al crear su perfil
+      allow create: if isOwner(uid) && !('role' in request.resource.data);
+      // Solo un admin puede tocar el campo "role"
+      allow update: if isAdmin() ||
+        (isOwner(uid) &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']));
+      allow delete: if isAdmin();
+    }
+
+
+  }
+}

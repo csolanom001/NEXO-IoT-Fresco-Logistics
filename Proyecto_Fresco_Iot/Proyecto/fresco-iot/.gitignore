@@ -1,0 +1,10 @@
+# Secretos
+firmware/**/secrets.h
+**/.env
+**/.env.*
+!**/.env.example
+**/serviceAccountKey.json
+# Dependencias y builds
+node_modules/
+dist/
+build/

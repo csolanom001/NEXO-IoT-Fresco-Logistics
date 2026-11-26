@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <script>
+      if("scrollRestoration"in history)history.scrollRestoration="manual";
+      window.scrollTo(0,0);
+      window.addEventListener("pageshow",function(){window.scrollTo(0,0);});
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>FRESCO-IoT — Bodega inteligente</title>
+    <meta name="description" content="Tienda en linea con bodega IoT: inventario NFC y control de conservacion." />
+    <meta property="og:title" content="FRESCO-IoT — Bodega inteligente" />
+    <meta property="og:description" content="Tienda en linea con bodega IoT." />
+    <meta property="og:type" content="website" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

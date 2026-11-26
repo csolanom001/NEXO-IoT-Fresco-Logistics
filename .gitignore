@@ -6,10 +6,19 @@ __pycache__/
 venv/
 env/
 
+# Dependencias de Node.js y compilaciones de Vite (FRESCO-IoT Web)
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+**/.vite/
+
 # Recortes temporales de diagnóstico de imágenes
 crop_*.jpg
 
 # Archivos comprimidos o documentos externos ajenos al repositorio
 plataforma_web.zip
+**/fresco-iot.zip
 GAO_Cost_Estimating_Guide_SUBRAYADO.pdf
 La_Guia_de_Scrum_SUBRAYADO.pdf

@@ -1,0 +1,54 @@
+{
+  "rules": {
+    "roles": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "dispositivos": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()"
+    },
+    "etiquetas": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".indexOn": [
+        "pedidoId",
+        "estado"
+      ]
+    },
+    "rechazos": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".indexOn": [
+        "ts"
+      ]
+    },
+    "alertas": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".indexOn": [
+        "ts",
+        "atendida"
+      ]
+    },
+    "lecturas": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()",
+      "$dispositivo": {
+        ".indexOn": [
+          "ts"
+        ]
+      }
+    },
+    "despachos": {
+      ".read": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('roles').child(auth.uid).exists()",
+      ".indexOn": [
+        "ts",
+        "pedidoId"
+      ]
+    }
+  }
+}

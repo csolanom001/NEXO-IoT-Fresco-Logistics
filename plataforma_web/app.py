@@ -11,9 +11,13 @@ Proporciona:
 import asyncio
 import csv
 import io
+import json
 import os
+import threading
+import time
+import urllib.request
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, JSONResponse
@@ -26,13 +30,265 @@ from database import init_db, get_connection, normalizar_uid
 init_db()
 
 app = FastAPI(
-    title="API Sistema de Estacionamiento Inteligente ESP32 - UAEMEX",
+    title="API FRESCO Logistics · Centro de Distribución y Control de Flota ESP32",
     description=(
-        "Capa de software y base de datos para el control de acceso vehicular con ESP32 WROOM-32D, "
-        "lector RFID RC522 (VSPI), sensor ultrasónico HC-SR04, servomotor SG90 y display LCD 16x2 I2C."
+        "Plataforma logística unificada que conecta la Bodega Inteligente FRESCO-IoT (ESP32 #1 + Firebase) "
+        "con el Patio de Maniobras, Andenes de Carga y Control de Flota de Reparto (ESP32 #2 + SQLite)."
     ),
-    version="2.0.0"
+    version="3.0.0"
 )
+
+# =====================================================================
+# PUENTE EN TIEMPO REAL CON FIREBASE DE FRESCO-IoT (ESP32 #1 BODEGA)
+# Lee directamente de Firebase sin modificar el proyecto FRESCO-IoT
+# =====================================================================
+FB_API_KEY    = "AIzaSyBzkS69ceWftaDXcVaJydgxE2HWIXcMlKA"
+FB_DB_URL     = "https://fresco-iot-default-rtdb.firebaseio.com"
+FB_USER_EMAIL = "fresco-01@dispositivos.fresco"
+FB_USER_PASS  = "123456789"
+
+_fresco_cache: Dict[str, Any] = {
+    "id_token": "",
+    "token_ts": 0.0,
+    "bodega": {
+        "conectado": False,
+        "temperatura": None,
+        "humedad": None,
+        "luz": None,
+        "ventilador": False,
+        "compuerta": "cerrada",
+        "modo": "despacho",
+        "rssi": None,
+        "red": "—",
+        "ultima_senal": "—",
+    },
+    "despachos_raw": {},
+    "etiquetas_raw": {},
+    "pedidos_estado_raw": {},
+    "alertas": [],
+    # Mapa pedidoId/folio -> {"placas": str, "operador": str, "vehiculo": str, "hora_salida": str}
+    "pedidos_en_ruta": {},
+    "ultimo_camion_anden": {
+        "placas": "FRS-204-C",
+        "operador": "Op. Carlos Solano M.",
+        "vehiculo": "ThermoKing Camión Refrigerado 3.5T",
+    }
+}
+
+
+def _fb_obtener_token() -> str:
+    ahora_ts = time.time()
+    if _fresco_cache["id_token"] and (ahora_ts - _fresco_cache["token_ts"] < 3000):
+        return _fresco_cache["id_token"]
+    try:
+        url = f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={FB_API_KEY}"
+        payload = json.dumps({
+            "email": FB_USER_EMAIL,
+            "password": FB_USER_PASS,
+            "returnSecureToken": True
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            _fresco_cache["id_token"] = data.get("idToken", "")
+            _fresco_cache["token_ts"] = ahora_ts
+            return _fresco_cache["id_token"]
+    except Exception:
+        return ""
+
+
+def _fb_get_json(ruta: str) -> Any:
+    token = _fb_obtener_token()
+    if not token:
+        return None
+    try:
+        url = f"{FB_DB_URL}{ruta}.json?auth={token}"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=3.5) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _hilo_sincronizacion_fresco():
+    """Hilo en segundo plano que consulta cada 3s el estado en vivo de la Bodega FRESCO en Firebase."""
+    while True:
+        try:
+            estado = _fb_get_json("/dispositivos/fresco-01/estado")
+            if isinstance(estado, dict):
+                ts_ms = estado.get("ts", 0)
+                ahora_ms = int(time.time() * 1000)
+                online = bool(ts_ms and (ahora_ms - ts_ms < 45000))
+                hora_str = datetime.fromtimestamp(ts_ms / 1000.0).strftime("%H:%M:%S") if ts_ms else "—"
+                _fresco_cache["bodega"] = {
+                    "conectado": online,
+                    "temperatura": estado.get("temperatura"),
+                    "humedad": estado.get("humedad"),
+                    "luz": estado.get("luz"),
+                    "ventilador": bool(estado.get("ventilador", False)),
+                    "compuerta": estado.get("compuerta", "cerrada"),
+                    "modo": estado.get("modo", "despacho"),
+                    "rssi": estado.get("rssi"),
+                    "red": estado.get("red", "—"),
+                    "ultima_senal": hora_str,
+                }
+
+            despachos = _fb_get_json("/despachos")
+            if isinstance(despachos, dict):
+                _fresco_cache["despachos_raw"] = despachos
+
+            etiquetas = _fb_get_json("/etiquetas")
+            if isinstance(etiquetas, dict):
+                _fresco_cache["etiquetas_raw"] = etiquetas
+
+            pedidos_est = _fb_get_json("/dispositivos/fresco-01/pedidos_estado")
+            if isinstance(pedidos_est, dict):
+                _fresco_cache["pedidos_estado_raw"] = pedidos_est
+
+            alertas_raw = _fb_get_json("/alertas")
+            if isinstance(alertas_raw, dict):
+                lista_al = []
+                for k, v in alertas_raw.items():
+                    if isinstance(v, dict):
+                        ts_a = v.get("ts", 0)
+                        lista_al.append({
+                            "id": k,
+                            "tipo": v.get("tipo", "sensor"),
+                            "mensaje": v.get("mensaje", ""),
+                            "atendida": bool(v.get("atendida", False)),
+                            "ts": ts_a,
+                            "hora": datetime.fromtimestamp(ts_a / 1000.0).strftime("%H:%M:%S") if ts_a else "—",
+                        })
+                lista_al.sort(key=lambda x: x["ts"], reverse=True)
+                _fresco_cache["alertas"] = lista_al[:6]
+        except Exception:
+            pass
+        time.sleep(3.0)
+
+
+threading.Thread(target=_hilo_sincronizacion_fresco, daemon=True).start()
+
+
+def _construir_envios_logistica(anden_ocupado: bool, placas_anden: Optional[str]) -> List[Dict[str, Any]]:
+    """
+    Construye la lista unificada de pedidos/envíos de FRESCO con su barra de progreso de 5 etapas
+    (estilo Mercado Libre / Amazon Fulfillment):
+      1. Pedido Confirmado en Tienda FRESCO
+      2. Empacado y Etiquetado NFC en Bodega
+      3. Despachado por Compuerta de Bodega (ESP32 #1)
+      4. Cargado en Camión de Reparto en Andén A-01 (ESP32 #2)
+      5. En Ruta de Entrega al Cliente (Salió por Sensor Ultrasónico #2 de Salida)
+    """
+    envios_map: Dict[str, Dict[str, Any]] = {}
+    camion_info = _fresco_cache["ultimo_camion_anden"]
+    placas_activas = placas_anden or camion_info["placas"]
+
+    # 1. Revisar etiquetas NFC activas o en ruta en Firebase
+    for uid_tag, et in _fresco_cache["etiquetas_raw"].items():
+        if not isinstance(et, dict):
+            continue
+        pid = et.get("pedidoId")
+        if not pid:
+            continue
+        folio = et.get("folio") or pid[:8].upper()
+        est_et = et.get("estado", "libre")
+        ts_asig = et.get("asignadaTs") or et.get("despachadoTs") or 0
+        etapa = 2 if est_et == "asignada" else (3 if est_et == "en_ruta" else 1)
+        envios_map[pid] = {
+            "pedido_id": pid,
+            "folio": str(folio).zfill(8) if str(folio).isdigit() else str(folio),
+            "etiqueta_uid": uid_tag,
+            "ts": ts_asig,
+            "hora_bodega": datetime.fromtimestamp(ts_asig / 1000.0).strftime("%H:%M:%S") if ts_asig else "Reciente",
+            "etapa_num": etapa,
+        }
+
+    # 2. Revisar despachos físicos que cruzaron la compuerta del ESP32 #1 (Bodega FRESCO)
+    for k, d in _fresco_cache["despachos_raw"].items():
+        if not isinstance(d, dict):
+            continue
+        pid = d.get("pedidoId") or k
+        folio = d.get("folio") or pid[:8].upper()
+        uid_tag = d.get("uid", "NFC")
+        ts_d = d.get("ts", 0)
+        existente = envios_map.get(pid)
+        if not existente or ts_d >= existente.get("ts", 0):
+            envios_map[pid] = {
+                "pedido_id": pid,
+                "folio": str(folio).zfill(8) if str(folio).isdigit() else str(folio),
+                "etiqueta_uid": uid_tag,
+                "ts": ts_d,
+                "hora_bodega": datetime.fromtimestamp(ts_d / 1000.0).strftime("%H:%M:%S") if ts_d else "Reciente",
+                "etapa_num": 3,
+            }
+
+    # 3. Revisar estados adicionales en pedidos_estado_raw (incluye pedidos creados desde otra laptop en vivo)
+    for pid, pe in _fresco_cache["pedidos_estado_raw"].items():
+        if not isinstance(pe, dict):
+            continue
+        est_p = pe.get("estado", "pendiente")
+        uid_tag = pe.get("etiquetaUid", "Pendiente NFC")
+        folio_pe = pe.get("folio") or pid[:8].upper()
+        folio_fmt = str(folio_pe).zfill(8) if str(folio_pe).isdigit() else str(folio_pe)
+        ts_pe = pe.get("creadoEnMs") or int(time.time() * 1000)
+        hora_pe = datetime.fromtimestamp(ts_pe / 1000.0).strftime("%H:%M:%S") if ts_pe else "En Proceso"
+        if pid not in envios_map:
+            etapa = 3 if est_p in ("despachado", "entregado") else (2 if est_p == "listo" else 1)
+            envios_map[pid] = {
+                "pedido_id": pid,
+                "folio": folio_fmt,
+                "etiqueta_uid": uid_tag,
+                "ts": ts_pe,
+                "hora_bodega": hora_pe,
+                "etapa_num": etapa,
+            }
+        else:
+            if folio_pe and envios_map[pid]["folio"] == pid[:8].upper():
+                envios_map[pid]["folio"] = folio_fmt
+            if est_p in ("despachado", "entregado") and envios_map[pid]["etapa_num"] < 3:
+                envios_map[pid]["etapa_num"] = 3
+
+    # 4. Aplicar promoción a Etapa 4 (Cargado en Camión en Andén A-01) y Etapa 5 (Salió a Ruta por Sensor #2)
+    lista_final = []
+    for pid, item in envios_map.items():
+        ruta_info = _fresco_cache["pedidos_en_ruta"].get(pid)
+        if ruta_info:
+            item["etapa_num"] = 5
+            item["etapa_titulo"] = "En Ruta de Entrega al Cliente"
+            item["etapa_detalle"] = f"Salió del Centro Logístico en {ruta_info['vehiculo']} ({ruta_info['placas']}) a las {ruta_info['hora_salida']}"
+            item["camion_placas"] = ruta_info["placas"]
+            item["operador"] = ruta_info["operador"]
+            item["vehiculo"] = ruta_info["vehiculo"]
+        elif item["etapa_num"] >= 3 and (anden_ocupado or placas_anden):
+            item["etapa_num"] = 4
+            item["etapa_titulo"] = "Cargado en Camión · Andén A-01"
+            item["etapa_detalle"] = f"Caja a bordo de unidad {placas_activas} ({camion_info['operador']}) lista para salir a ruta"
+            item["camion_placas"] = placas_activas
+            item["operador"] = camion_info["operador"]
+            item["vehiculo"] = camion_info["vehiculo"]
+        elif item["etapa_num"] == 3:
+            item["etapa_titulo"] = "Despachado de Bodega · En Andén"
+            item["etapa_detalle"] = "Salió por compuerta NFC de Bodega FRESCO (ESP32 #1) · Esperando camión en Andén A-01"
+            item["camion_placas"] = placas_activas
+            item["operador"] = camion_info["operador"]
+            item["vehiculo"] = camion_info["vehiculo"]
+        elif item["etapa_num"] == 2:
+            item["etapa_titulo"] = "Empacado con Etiqueta NFC (Listo)"
+            item["etapa_detalle"] = f"Etiqueta NFC {item['etiqueta_uid']} vinculada · Listo para cruzar compuerta de Bodega"
+            item["camion_placas"] = "Por asignar"
+            item["operador"] = "Bodega FRESCO"
+            item["vehiculo"] = "En Zona de Empaque"
+        else:
+            item["etapa_titulo"] = "Preparando en Bodega FRESCO"
+            item["etapa_detalle"] = "Pedido recibido en tienda en línea · En proceso de surtido"
+            item["camion_placas"] = "Por asignar"
+            item["operador"] = "Bodega FRESCO"
+            item["vehiculo"] = "En Surtido"
+
+        lista_final.append(item)
+
+    lista_final.sort(key=lambda x: x.get("ts", 0), reverse=True)
+    return lista_final[:10]
 
 app.add_middleware(
     CORSMiddleware,
@@ -181,6 +437,11 @@ async def obtener_dashboard():
 
     conn.close()
 
+    cajon_a01 = next((c for c in cajones if c["codigo"] == "A-01"), None)
+    placas_a01 = cajon_a01.get("vehiculo_actual_placas") if cajon_a01 else None
+    anden_ocupado = bool(hardware.get("lugar_ocupado", 0)) or (cajon_a01 and cajon_a01.get("estado") == "OCUPADO")
+    envios_logistica = _construir_envios_logistica(anden_ocupado, placas_a01)
+
     return {
         "aforo": {
             "capacidad_total": total_cajones,
@@ -194,6 +455,9 @@ async def obtener_dashboard():
         "cajones": cajones,
         "registros": registros,
         "bitacora": bitacora,
+        "fresco_bodega": _fresco_cache["bodega"],
+        "fresco_alertas": _fresco_cache["alertas"],
+        "envios_logistica": envios_logistica,
         "estadisticas": {
             "total_eventos": stats_row["total_eventos"] or 0,
             "accesos_autorizados": stats_row["accesos_autorizados"] or 0,
@@ -201,6 +465,8 @@ async def obtener_dashboard():
             "rechazos_ocupado": stats_row["rechazos_ocupado"] or 0,
             "credenciales_activas": sum(1 for r in registros if r["estado_credencial"] == "ACTIVA"),
             "total_credenciales": len(registros),
+            "pedidos_en_ruta": sum(1 for e in envios_logistica if e["etapa_num"] == 5),
+            "pedidos_en_anden": sum(1 for e in envios_logistica if e["etapa_num"] in (3, 4)),
         }
     }
 
@@ -379,12 +645,13 @@ def _obtener_estado_cajones_fisicos(cursor):
 
 async def _ciclo_cierre_pluma_backend():
     """
-    Replica en el Gemelo Digital de la página web el ciclo exacto del ESP32 físico:
-    1. Mantiene la pluma ABIERTA (90°) y LED verde por 3.2 segundos.
-    2. Baja la pluma a CERRADA (0°), apaga el LED verde y muestra 'Hasta luego.' por 1.8 segundos.
-    3. Restaura la pantalla de inicio ('Lugar: LIBRE/OCUPADO' / 'Acerque tarjeta').
+    Replica en el Gemelo Digital de la página web el ciclo exacto del ESP32 físico con el Módulo Semáforo LED:
+    1. Mantiene la pluma ABIERTA (90°) y LED Verde (GPIO 13) por 3.0 segundos.
+    2. Fase de precaución / cierre: enciende LED Amarillo (GPIO 14), apaga Verde, baja la pluma a CERRADA (0°)
+       y muestra 'Hasta luego.' por 1.8 segundos.
+    3. Apaga LED Amarillo y restaura la pantalla de inicio ('Lugar: LIBRE/OCUPADO' / 'Acerque tarjeta').
     """
-    await asyncio.sleep(3.2)
+    await asyncio.sleep(3.0)
     ahora1 = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection()
     cursor = conn.cursor()
@@ -395,6 +662,7 @@ async def _ciclo_cierre_pluma_backend():
             lcd_linea1 = 'Hasta luego.',
             lcd_linea2 = '',
             led_verde = 0,
+            led_amarillo = 1,
             led_rojo = 0,
             buzzer_activo = 0,
             ultimo_heartbeat = ?
@@ -416,6 +684,7 @@ async def _ciclo_cierre_pluma_backend():
             lcd_linea1 = ?,
             lcd_linea2 = 'Acerque tarjeta',
             led_verde = 0,
+            led_amarillo = 0,
             led_rojo = 0,
             buzzer_activo = 0,
             ultimo_heartbeat = ?
@@ -426,7 +695,7 @@ async def _ciclo_cierre_pluma_backend():
 
 
 async def _ciclo_reposo_rechazo_backend():
-    """Restaura LED rojo y pantalla LCD del Gemelo Digital tras 2 segundos de mostrar un rechazo."""
+    """Restaura LEDs del semáforo (Rojo/Amarillo) y pantalla LCD del Gemelo Digital tras 2 segundos de mostrar un rechazo."""
     await asyncio.sleep(2.0)
     ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection()
@@ -440,6 +709,7 @@ async def _ciclo_reposo_rechazo_backend():
             lcd_linea1 = ?,
             lcd_linea2 = 'Acerque tarjeta',
             led_verde = 0,
+            led_amarillo = 0,
             led_rojo = 0,
             buzzer_activo = 0,
             ultimo_heartbeat = ?
@@ -503,6 +773,7 @@ async def recibir_telemetria_esp32(req: TelemetriaESP32Request):
             pluma_estado = ?,
             pluma_angulo = ?,
             led_verde = ?,
+            led_amarillo = 0,
             led_rojo = 0,
             buzzer_activo = 0,
             lector_rfid_operativo = COALESCE(?, lector_rfid_operativo),
@@ -572,14 +843,31 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
 
     entrada_raw = req.uid.strip().upper()
 
-    # CASO ESPECIAL: SALIDA AUTOMÁTICA POR SENSOR ULTRASÓNICO #2 (GPIO 33/34)
+    # CASO ESPECIAL: SALIDA AUTOMÁTICA POR SENSOR ULTRASÓNICO #2 (GPIO 33/34) -> DESPACHO DE CAMIÓN A RUTA
     if entrada_raw == "SALIDA" or req.origen == "SENSOR_SALIDA":
         dist_salida = round(req.distancia_2_cm, 1) if req.distancia_2_cm is not None else 5.0
         lcd_l1 = "Buen viaje."
         lcd_l2 = "Hasta luego"
+        camion_saliente = _fresco_cache["ultimo_camion_anden"]
+        hora_corta = datetime.now().strftime("%H:%M:%S")
+
+        # Promover todos los pedidos despachados de Bodega FRESCO a Etapa 5 (En Ruta al Cliente en este camión)
+        envios_activos = _construir_envios_logistica(True, camion_saliente["placas"])
+        folios_despachados = []
+        for env in envios_activos:
+            if env["etapa_num"] in (3, 4):
+                _fresco_cache["pedidos_en_ruta"][env["pedido_id"]] = {
+                    "placas": camion_saliente["placas"],
+                    "operador": camion_saliente["operador"],
+                    "vehiculo": camion_saliente["vehiculo"],
+                    "hora_salida": hora_corta,
+                }
+                folios_despachados.append(f"#{env['folio']}")
+
+        detalle_pedidos = f" Lleva en ruta pedidos FRESCO: {', '.join(folios_despachados)}." if folios_despachados else ""
         motivo_salida = (
-            f"Salida vehicular detectada por Sensor Ultrasónico de Salida ({dist_salida} cm <= 10 cm). "
-            "Pluma abierta a 90° por 3s."
+            f"Salida de unidad de reparto {camion_saliente['placas']} detectada por Sensor Ultrasónico #2 ({dist_salida} cm <= 10 cm). "
+            f"Pluma abierta a 90°.{detalle_pedidos}"
         )
 
         cursor.execute("""
@@ -591,6 +879,7 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
                 lcd_linea1 = ?,
                 lcd_linea2 = ?,
                 led_verde = 1,
+                led_amarillo = 0,
                 led_rojo = 0,
                 buzzer_activo = 1,
                 ultimo_heartbeat = ?
@@ -608,8 +897,15 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
                 timestamp, uid_leido, usuario_nombre, rol_usuario,
                 vehiculo_placas, vehiculo_descripcion, tipo_evento,
                 acceso_concedido, motivo, distancia_sensor_cm, origen
-            ) VALUES (?, 'SENSOR SALIDA', 'Vehículo en Salida', 'Salida Automática', '-', 'Detección HC-SR04 #2', 'SALIDA', 1, ?, ?, 'SENSOR_SALIDA');
-        """, (ahora, motivo_salida, dist_salida))
+            ) VALUES (?, 'SENSOR SALIDA', ?, 'Salida a Ruta de Reparto', ?, ?, 'SALIDA', 1, ?, ?, 'SENSOR_SALIDA');
+        """, (
+            ahora,
+            camion_saliente["operador"],
+            camion_saliente["placas"],
+            camion_saliente["vehiculo"],
+            motivo_salida,
+            dist_salida
+        ))
 
         conn.commit()
         conn.close()
@@ -620,9 +916,9 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
             "acceso_concedido": True,
             "codigo_respuesta": "SALIDA_AUTORIZADA",
             "uid": "SENSOR SALIDA",
-            "usuario": "Vehículo en Salida",
-            "placas": "-",
-            "vehiculo": "Detección HC-SR04 #2",
+            "usuario": camion_saliente["operador"],
+            "placas": camion_saliente["placas"],
+            "vehiculo": camion_saliente["vehiculo"],
             "motivo": motivo_salida,
             "lcd_linea1": lcd_l1,
             "lcd_linea2": lcd_l2,
@@ -645,13 +941,13 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
     uid_mostrar = normalizar_uid(entrada_raw)
 
     if entrada_raw == "1":
-        # Modo de respaldo Serial '1' -> Autoriza con perfil de Respaldo Serial
+        # Modo de respaldo Serial '1' -> Autoriza con perfil de Operador Titular FRESCO
         es_autorizado = True
         uid_mostrar = "SERIAL '1' (83 CF 7A 28)"
-        usuario_nombre = "Mtro. Carlos Solano M. (Respaldo Serial)"
-        rol_usuario = "Docente Tiempo Completo"
-        vehiculo_placas = "UAM-204-C"
-        vehiculo_desc = "Volkswagen Jetta (Blanco)"
+        usuario_nombre = "Op. Carlos Solano M. (Respaldo Serial)"
+        rol_usuario = "Operador Flota Refrigerada"
+        vehiculo_placas = "FRS-204-C"
+        vehiculo_desc = "ThermoKing Camión Refrigerado 3.5T (Blanco / Naranja)"
     elif entrada_raw == "0":
         # Modo de respaldo Serial '0' -> Deniega explícitamente
         es_autorizado = False
@@ -700,6 +996,7 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
                 lcd_linea1 = ?,
                 lcd_linea2 = ?,
                 led_verde = 0,
+                led_amarillo = 0,
                 led_rojo = 1,
                 buzzer_activo = 1,
                 ultimo_heartbeat = ?
@@ -742,12 +1039,12 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
 
     # Si la credencial ES válida, verificar si el cajón físico A-01 está OCUPADO
     if lugar_ocupado:
-        # CASO 1A: Credencial válida pero cajón OCUPADO -> Deniega paso, muestra "Lugar Ocupado / Espere por favor", tono 500 Hz
+        # CASO 1A: Credencial válida pero cajón OCUPADO -> Enciende LED Amarillo (GPIO 14), muestra "Lugar Ocupado / Espere por favor", tono 500 Hz
         lcd_l1 = "Lugar Ocupado"
         lcd_l2 = "Espere por favor"
         motivo_ocupado = (
             f"Cajón ocupado detectado por sensor HC-SR04 ({distancia_actual} cm <= 10 cm). "
-            "Pluma mantenida abajo (0°)."
+            "LED Amarillo de espera activo y pluma mantenida abajo (0°)."
         )
         cursor.execute("""
             UPDATE estado_hardware
@@ -758,7 +1055,8 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
                 lcd_linea1 = ?,
                 lcd_linea2 = ?,
                 led_verde = 0,
-                led_rojo = 1,
+                led_amarillo = 1,
+                led_rojo = 0,
                 buzzer_activo = 1,
                 ultimo_heartbeat = ?
             WHERE id = 1;
@@ -793,17 +1091,23 @@ async def validar_acceso_esp32(req: ValidacionESP32Request):
             "abrir_pluma": False,
             "angulo_servo": 0,
             "led_verde": False,
-            "led_rojo": True,
+            "led_amarillo": True,
+            "led_rojo": False,
             "buzzer_tonos": [{"freq": 500, "ms": 600}],
             "distancia_cm": distancia_actual
         }
 
-    # CASO 1B: Credencial válida y cajón LIBRE -> Concede acceso:
+    # CASO 1B: Credencial válida y andén LIBRE -> Concede acceso al camión de reparto:
+    _fresco_cache["ultimo_camion_anden"] = {
+        "placas": vehiculo_placas,
+        "operador": usuario_nombre,
+        "vehiculo": vehiculo_desc,
+    }
     lcd_l1 = "Bienvenido."
     lcd_l2 = "Adelante"
     motivo_exito = (
-        f"Acceso concedido a {usuario_nombre} ({vehiculo_placas}). "
-        f"Cajón libre ({distancia_actual} cm). Pluma abierta a 90° por 3s."
+        f"Ingreso a Andén concedido a {usuario_nombre} (Unidad {vehiculo_placas}). "
+        f"Andén A-01 libre ({distancia_actual} cm). Pluma abierta a 90° por 3s."
     )
 
     cursor.execute("""
@@ -886,6 +1190,7 @@ async def controlar_pluma_remota(req: ControlPlumaRequest):
                 lcd_linea1 = 'Bienvenido.',
                 lcd_linea2 = 'Adelante',
                 led_verde = 1,
+                led_amarillo = 0,
                 led_rojo = 0,
                 comando_pendiente = 'ABRIR_PLUMA',
                 ultimo_heartbeat = ?
@@ -900,6 +1205,7 @@ async def controlar_pluma_remota(req: ControlPlumaRequest):
                 lcd_linea1 = ?,
                 lcd_linea2 = 'Acerque tarjeta',
                 led_verde = 0,
+                led_amarillo = 0,
                 led_rojo = 0,
                 buzzer_activo = 0,
                 comando_pendiente = 'CERRAR_PLUMA',
